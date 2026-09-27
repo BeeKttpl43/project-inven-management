@@ -358,7 +358,7 @@ async function ensureSalesSellerColumn() {
   await pool.query(`
     CREATE TABLE IF NOT EXISTS shop_settings (
       id SERIAL PRIMARY KEY,
-      shop_name VARCHAR(160) NOT NULL DEFAULT 'Stationery Depot',
+      shop_name VARCHAR(160) NOT NULL DEFAULT 'ALLin Shop',
       tax_id VARCHAR(40) NOT NULL DEFAULT '',
       address TEXT NOT NULL DEFAULT '',
       phone VARCHAR(40) NOT NULL DEFAULT '',
@@ -368,7 +368,7 @@ async function ensureSalesSellerColumn() {
   // Seed the single settings row if absent
   await pool.query(`
     INSERT INTO shop_settings (shop_name, tax_id, address, phone)
-    SELECT 'Stationery Depot', '', '', ''
+    SELECT 'ALLin Shop', '', '', ''
     WHERE NOT EXISTS (SELECT 1 FROM shop_settings)
   `);
 }
@@ -4638,7 +4638,7 @@ app.delete("/api/users/:id", requireLogin, requireAdmin, async (req, res) => {
 app.get("/api/settings", requireLogin, async (req, res) => {
   try {
     const result = await pool.query(`SELECT shop_name, tax_id, address, phone, updated_at FROM shop_settings LIMIT 1`);
-    if (!result.rows.length) return res.json({ shop_name: 'Stationery Depot', tax_id: '', address: '', phone: '' });
+    if (!result.rows.length) return res.json({ shop_name: 'ALLin Shop', tax_id: '', address: '', phone: '' });
     res.json(result.rows[0]);
   } catch (err) {
     console.error(err);
