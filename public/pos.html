@@ -1,0 +1,1017 @@
+<!doctype html>
+<html lang="th">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Stationery Depot | Point of Sale</title>
+    <link
+      rel="icon"
+      href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><rect width=%22100%22 height=%22100%22 rx=%2220%22 fill=%22%23087f8c%22/><path d=%22M25 35L50 20L75 35L50 50L25 35Z M25 35V65L50 80V50 M75 35V65L50 80%22 stroke=%22white%22 stroke-width=%226%22 fill=%22none%22/></svg>"
+    />
+    <link
+      href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="/styles.css" />
+    <script src="/formatters.js"></script>
+  </head>
+  <body style="visibility:hidden" class="bg-light">
+    <nav class="navbar navbar-dark mb-4">
+      <div class="container">
+        <a href="/index.html" class="navbar-brand text-decoration-none d-flex align-items-center gap-2">
+          <span class="brand-dot"></span>
+          <span class="shop-name-text">Stationery Depot</span>
+          <span style="color: #e2e8f0; font-size: 0.85em; font-weight: 500;" class="ms-1">| Point of Sale</span>
+        </a>
+        <div class="navbar-actions text-white">
+          <a href="/users.html" id="btn-users" class="nav-link-btn"
+            >Staff Management</a
+          >
+          <a href="/index.html" id="btn-manage-stock" class="nav-link-btn"
+            >Inventory Management</a
+          >
+          <a
+            href="/stocktake.html"
+            id="btn-stocktake"
+            class="nav-link-btn"
+            hidden
+            >Stocktake</a
+          >
+          <a href="/sales.html" id="btn-sales-report" class="nav-link-btn"
+            >Sales Reports</a
+          >
+          <a href="/purchasing.html" id="btn-purchasing" class="nav-link-btn"
+            >Purchasing</a
+          >
+          <a
+            href="/return-requests.html"
+            id="btn-return-requests"
+            class="nav-link-btn"
+            >Return Requests
+            <span id="return-request-badge" class="nav-count-badge" hidden
+              >0</span
+            ></a
+          >
+        </div>
+        <div class="navbar-account text-white d-flex align-items-center flex-wrap gap-2">
+          <span>User: <strong id="user-display">loading...</strong></span>
+          <button onclick="logout()" class="btn btn-outline-light btn-sm">
+            Sign out
+          </button>
+        </div>
+      </div>
+    </nav>
+
+    <div class="container">
+      <div
+        id="return-notification-panel"
+        class="alert alert-warning return-notification-panel d-none mb-4"
+        role="status"
+        aria-live="polite"
+      ></div>
+      <section id="sales-summary" class="pos-summary mb-4">
+        <div>
+          <span>ยอดขายวันนี้</span><strong id="today-sales">0.00 ฿</strong>
+        </div>
+        <div><span>บิลวันนี้</span><strong id="today-bills">0</strong></div>
+        <div>
+          <span>ขายไปวันนี้</span><strong id="today-quantity">0 ชิ้น</strong>
+        </div>
+      </section>
+      <div class="row g-4">
+        <!-- รายการสินค้าให้เลือก -->
+        <div class="col-md-7">
+          <div class="card border-0 shadow-sm">
+            <div class="card-header bg-white py-3">
+              <div
+                class="d-flex justify-content-between align-items-center gap-3 flex-wrap"
+              >
+                <h5 class="mb-0">เลือกสินค้า</h5>
+                <span class="text-muted small" id="product-result-count"></span>
+              </div>
+            </div>
+            <div class="card-body">
+              <div class="pos-product-tools mb-3">
+                <div class="input-group">
+                  <span class="input-group-text">⌕</span>
+                  <input
+                    id="pos-product-search"
+                    class="form-control"
+                    type="search"
+                    placeholder="ค้นหาชื่อสินค้า หรือ SKU"
+                    autocomplete="off"
+                  />
+                </div>
+                <select id="pos-category-filter" class="form-select">
+                  <option value="">ทุกหมวดหมู่</option>
+                </select>
+              </div>
+              <div class="row g-3" id="pos-product-grid"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- ตะกร้าสินค้า และคิดเงิน -->
+        <div class="col-md-5">
+          <div class="card border-0 shadow-sm">
+            <div class="card-header bg-primary text-white py-3">
+              <div class="d-flex justify-content-between align-items-center">
+                <h5 class="mb-0">รายการสั่งซื้อ</h5>
+                <span class="cart-count" id="cart-count">0 ชิ้น</span>
+              </div>
+            </div>
+            <div class="card-body p-0">
+              <table class="table align-middle mb-0">
+                <thead class="table-light">
+                  <tr>
+                    <th>สินค้า</th>
+                    <th width="100">จำนวน</th>
+                    <th>รวม</th>
+                    <th></th>
+                  </tr>
+                </thead>
+                <tbody id="cart-list"></tbody>
+              </table>
+            </div>
+            <div class="card-footer bg-white p-3">
+              <div class="d-flex justify-content-between h4 mb-3">
+                <span>ราคารวมทั้งหมด:</span>
+                <span class="text-success" id="cart-total">0.00 ฿</span>
+              </div>
+              <button
+                id="checkout-button"
+                class="btn btn-success w-100 btn-lg"
+                onclick="checkout()"
+              >
+                ชำระเงิน / ตัดสต็อก
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div
+        id="receipt-preview"
+        class="receipt-preview d-none card mt-4 p-3"
+      ></div>
+
+      <div
+        id="sale-modal"
+        class="receive-modal"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="sale-modal-title"
+        hidden
+      >
+        <div class="receive-modal-backdrop" onclick="closeSaleModal()"></div>
+        <section class="receive-modal-card sale-modal-card">
+          <button
+            class="receive-modal-close"
+            type="button"
+            aria-label="ปิดหน้าต่าง"
+            onclick="closeSaleModal()"
+          >
+            ×
+          </button>
+          <div class="sale-modal-header">
+            <div>
+              <div class="receive-modal-kicker">SALES RECEIPT</div>
+              <h2 id="sale-modal-title">รายละเอียดบิล</h2>
+              <p id="sale-modal-meta" class="sale-modal-meta mb-0"></p>
+            </div>
+            <div class="sale-modal-mark">฿</div>
+          </div>
+          <div class="sale-modal-items" id="sale-modal-items"></div>
+          <div class="sale-modal-total">
+            <span>ยอดรวมทั้งหมด</span
+            ><strong id="sale-modal-total">0.00 ฿</strong>
+          </div>
+          <div class="receive-modal-actions">
+            <button
+              class="btn btn-light border"
+              type="button"
+              onclick="closeSaleModal()"
+            >
+              ปิด
+            </button>
+            <button
+              id="sale-modal-receipt"
+              class="btn btn-primary"
+              type="button"
+            >
+              เปิดใบเสร็จ
+            </button>
+            <button
+              id="sale-modal-return"
+              class="btn btn-outline-danger"
+              type="button"
+            >
+              คืนสินค้า
+            </button>
+          </div>
+        </section>
+      </div>
+
+      <div
+        id="return-sale-modal"
+        class="receive-modal"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="return-sale-title"
+        hidden
+      >
+        <div class="receive-modal-backdrop" onclick="closeReturnSale()"></div>
+        <section class="receive-modal-card return-sale-card">
+          <button
+            class="receive-modal-close"
+            type="button"
+            aria-label="ปิดหน้าต่าง"
+            onclick="closeReturnSale()"
+          >
+            ×
+          </button>
+          <div class="receive-modal-icon return-sale-icon">↩</div>
+          <div class="receive-modal-kicker return-sale-kicker">
+            RETURN ITEMS
+          </div>
+          <h2 id="return-sale-title">คืนสินค้าเฉพาะรายการ</h2>
+          <p class="receive-modal-copy">
+            ระบุจำนวนที่ต้องการคืน ระบบจะเพิ่มสินค้ากลับเข้าสต็อกตามล็อตเดิม
+          </p>
+          <div id="return-sale-items" class="return-sale-items"></div>
+          <div class="mb-3 mt-3">
+            <label class="form-label" for="return-sale-reason"
+              >เหตุผลการคืน</label
+            >
+            <input
+              id="return-sale-reason"
+              class="form-control"
+              maxlength="200"
+              placeholder="เช่น สินค้าชำรุด หรือเปลี่ยนสินค้า"
+            />
+          </div>
+          <div class="receive-modal-actions">
+            <button
+              class="btn btn-light border"
+              type="button"
+              onclick="closeReturnSale()"
+            >
+              ยกเลิก
+            </button>
+            <button
+              id="confirm-return-sale"
+              class="btn btn-danger"
+              type="button"
+              onclick="confirmReturnSale()"
+            >
+              ยืนยันคืนสินค้า
+            </button>
+          </div>
+        </section>
+      </div>
+
+      <div id="sales-history" class="card mt-4 mb-5">
+        <div
+          class="card-header bg-white py-3 d-flex justify-content-between align-items-center"
+        >
+          <h5 class="mb-0">ประวัติการขายล่าสุด</h5>
+          <div class="sales-search d-flex gap-2">
+            <input
+              id="sale-search"
+              type="number"
+              min="1"
+              class="form-control form-control-sm"
+              placeholder="ค้นหาเลขบิล"
+              onkeydown="if (event.key === 'Enter') loadSales();"
+            />
+            <button class="btn btn-sm btn-primary" onclick="loadSales()">
+              ค้นหา
+            </button>
+            <button
+              class="btn btn-sm btn-light border"
+              onclick="clearSaleSearch()"
+            >
+              ทั้งหมด
+            </button>
+          </div>
+        </div>
+        <div class="card-body p-0 table-responsive">
+          <table class="table align-middle mb-0">
+            <thead class="table-light">
+              <tr>
+                <th>เลขที่บิล</th>
+                <th>วันเวลา</th>
+                <th>ผู้ขาย</th>
+                <th>รายการ</th>
+                <th>จำนวน</th>
+                <th class="text-end">ยอดรวม</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody id="sales-list"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+    <div
+      id="cancel-sale-modal"
+      class="receive-modal"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="cancel-sale-title"
+      hidden
+    >
+      <div class="receive-modal-backdrop" onclick="closeCancelSale()"></div>
+      <section class="receive-modal-card">
+        <button
+          class="receive-modal-close"
+          type="button"
+          aria-label="ปิดหน้าต่าง"
+          onclick="closeCancelSale()"
+        >
+          ×
+        </button>
+        <div
+          class="receive-modal-icon"
+          style="background: #fff0ed; color: #c94f3d"
+        >
+          !
+        </div>
+        <div class="receive-modal-kicker" style="color: #c94f3d">
+          CANCEL SALE
+        </div>
+        <h2 id="cancel-sale-title">ยืนยันยกเลิกบิล</h2>
+        <p class="receive-modal-copy">
+          การยกเลิกจะเปลี่ยนสถานะบิลและคืนสินค้าเข้าสต็อก ไม่สามารถยกเลิกซ้ำได้
+        </p>
+        <div class="receive-modal-summary">
+          <div>
+            <span>เลขที่บิล</span><strong id="cancel-sale-id">-</strong>
+          </div>
+          <div>
+            <span>การดำเนินการ</span><strong>คืนสินค้าเข้าสต็อก</strong>
+          </div>
+        </div>
+        <div class="receive-modal-actions">
+          <button
+            class="btn btn-light border"
+            type="button"
+            onclick="closeCancelSale()"
+          >
+            ยกเลิก
+          </button>
+          <button
+            id="confirm-cancel-sale"
+            class="btn btn-danger"
+            type="button"
+            onclick="confirmCancelSale()"
+          >
+            ยืนยันยกเลิกบิล
+          </button>
+        </div>
+      </section>
+    </div>
+    <div
+      id="toast-region"
+      class="toast-region"
+      aria-live="polite"
+      aria-atomic="true"
+    ></div>
+
+    <script src="/dialog.js"></script>
+    <script>
+      let cart = [];
+      let productsList = [];
+      let canManageInventory = false;
+      let canRequestReturn = false;
+      let cancellingSaleId = null;
+      let returningSaleId = null;
+      let shopSettings = { shop_name: 'Stationery Depot', tax_id: '', address: '', phone: '' };
+
+      const productSearch = document.getElementById("pos-product-search");
+      const categoryFilter = document.getElementById("pos-category-filter");
+      productSearch.addEventListener("input", renderPOSProducts);
+      categoryFilter.addEventListener("change", renderPOSProducts);
+
+      fetch("/api/me")
+        .then((res) => res.json())
+        .then((data) => {
+          if (!data.loggedIn) {
+            window.location.replace("/login.html");
+          } else {
+            document.body.style.visibility = 'visible';
+            fetch("/api/settings", { cache: "no-store" })
+              .then((res) => res.json())
+              .then((s) => {
+                if (s.shop_name) {
+                  shopSettings = s;
+                  const b = document.querySelector(".shop-name-text");
+                  if (b) b.textContent = s.shop_name;
+                  document.title = `${s.shop_name} | Point of Sale`;
+                }
+              })
+              .catch(() => {});
+            document.getElementById("user-display").textContent =
+              `${data.user.username} (${data.user.role})`;
+
+            const canViewSales = Boolean(data.permissions?.can_view_sales);
+            canManageInventory = Boolean(
+              data.permissions?.can_manage_inventory,
+            );
+            canRequestReturn = Boolean(data.permissions?.can_use_pos);
+            if (
+              data.permissions?.can_submit_stocktake ||
+              data.permissions?.can_manage_inventory
+            ) {
+              document.getElementById("btn-stocktake").hidden = false;
+            }
+            if (!data.permissions?.can_use_pos) {
+              const destination = canManageInventory
+                ? "/index.html"
+                : data.permissions?.can_manage_purchasing
+                  ? "/purchasing.html"
+                  : data.permissions?.can_manage_users
+                    ? "/users.html"
+                    : data.permissions?.can_view_sales
+                      ? "/sales.html"
+                      : "/login.html";
+              window.location.href = destination;
+              return;
+            }
+            if (!data.permissions?.can_manage_purchasing) {
+              document.getElementById("btn-purchasing").style.display = "none";
+            }
+            if (!data.permissions?.can_manage_users) {
+              document.getElementById("btn-users").style.display = "none";
+            }
+            if (!canManageInventory) {
+              const btnManage = document.getElementById("btn-manage-stock");
+              if (btnManage) btnManage.style.display = "none";
+              document.getElementById("btn-return-requests").style.display =
+                "none";
+            } else {
+              loadReturnRequestBadge();
+              window.setInterval(loadReturnRequestBadge, 30000);
+            }
+            if (!canViewSales) {
+              document.getElementById("sales-summary").style.display = "none";
+              document.getElementById("sales-history").style.display = "none";
+              document.getElementById("btn-sales-report").style.display =
+                "none";
+            }
+            loadPOSProducts();
+            loadReturnNotifications();
+            window.setInterval(loadReturnNotifications, 30000);
+            if (canViewSales) {
+              loadSales();
+              loadSalesSummary();
+            }
+          }
+        });
+
+      function logout() {
+        fetch("/api/logout", { method: "POST" }).then(() =>
+          window.location.replace("/login.html"),
+        );
+      }
+
+      async function loadReturnRequestBadge() {
+        const badge = document.getElementById("return-request-badge");
+        if (!badge) return;
+        const response = await fetch("/api/sale-return-requests", {
+          cache: "no-store",
+        });
+        if (!response.ok) return;
+        const requests = await response.json();
+        badge.textContent = requests.length;
+        badge.hidden = requests.length === 0;
+      }
+
+      async function loadReturnNotifications() {
+        const panel = document.getElementById("return-notification-panel");
+        if (!panel || !canRequestReturn) return;
+        try {
+          const response = await fetch("/api/my-return-notifications", {
+            cache: "no-store",
+          });
+          const notifications = await response.json();
+          if (!response.ok)
+            throw new Error(
+              notifications.message || "โหลดผลคำขอคืนสินค้าไม่สำเร็จ",
+            );
+          panel.classList.remove("alert-danger");
+          panel.classList.add("alert-warning");
+          panel.classList.toggle("d-none", notifications.length === 0);
+          panel.innerHTML = notifications.length
+            ? `<div class="return-notification-heading"><strong>ผลคำขอคืนสินค้า</strong><span>${notifications.length} รายการใหม่</span></div>${notifications
+                .map((notification) => {
+                  const statusText =
+                    notification.status === "approved"
+                      ? "อนุมัติแล้วและคืนสินค้าเข้าสต็อก"
+                      : `ไม่อนุมัติคำขอ · เหตุผล: ${notification.decision_note || "ไม่ระบุ"}`;
+                  return `
+                    <div class="return-notification-item">
+                      <div>
+                        <strong>คำขอ #${notification.request_id} · บิล #${notification.sale_id}</strong>
+                        <small>${(notification.items || []).map((item) => `${item.product_name || "ไม่พบสินค้า"} · ${item.quantity} ชิ้น`).join(", ")}</small>
+                        <small>${statusText}</small>
+                      </div>
+                      <button class="btn btn-sm btn-outline-dark" type="button" onclick="dismissReturnNotification(${notification.request_id})">รับทราบ</button>
+                    </div>
+                  `;
+                })
+                .join("")}`
+            : "";
+        } catch (error) {
+          panel.classList.remove("d-none", "alert-warning");
+          panel.classList.add("alert-danger");
+          panel.textContent =
+            "ไม่สามารถโหลดผลคำขอคืนสินค้าได้ กรุณาลองรีเฟรชหน้าอีกครั้ง";
+        }
+      }
+
+      async function dismissReturnNotification(id) {
+        const response = await fetch(
+          `/api/my-return-notifications/${id}/read`,
+          {
+            method: "POST",
+          },
+        );
+        if (response.ok) loadReturnNotifications();
+      }
+
+      window.addEventListener("pageshow", (event) => {
+        if (event.persisted) window.location.reload();
+      });
+
+      function loadPOSProducts() {
+        fetch("/api/products", { cache: "no-store" })
+          .then(async (res) => {
+            const products = await res.json();
+            if (!res.ok)
+              throw new Error(products.message || "โหลดรายการสินค้าไม่สำเร็จ");
+            return products;
+          })
+          .then((products) => {
+            productsList = products;
+            const categories = [
+              ...new Set(
+                products
+                  .map((product) => product.category_name)
+                  .filter(Boolean),
+              ),
+            ].sort();
+            const selectedCategory = categoryFilter.value;
+            categoryFilter.innerHTML =
+              '<option value="">ทุกหมวดหมู่</option>' +
+              categories
+                .map(
+                  (category) =>
+                    `<option value="${category}">${category}</option>`,
+                )
+                .join("");
+            if (categories.includes(selectedCategory)) {
+              categoryFilter.value = selectedCategory;
+            }
+            renderPOSProducts();
+          })
+          .catch((error) => {
+            productsList = [];
+            renderPOSProducts();
+            showToast(error.message || "โหลดรายการสินค้าไม่สำเร็จ", "error");
+          });
+      }
+
+      function renderPOSProducts() {
+        const query = productSearch.value.trim().toLowerCase();
+        const category = categoryFilter.value;
+        const filteredProducts = productsList.filter((product) => {
+          const searchable =
+            `${product.product_name} ${product.sku}`.toLowerCase();
+          return (
+            searchable.includes(query) &&
+            (!category || product.category_name === category)
+          );
+        });
+        const grid = document.getElementById("pos-product-grid");
+        document.getElementById("product-result-count").textContent =
+          `${filteredProducts.length} รายการ`;
+        grid.innerHTML = filteredProducts.length
+          ? filteredProducts
+              .map(
+                (p) => `
+              <div class="col-md-6">
+                <div class="card h-100 ${p.current_stock <= 0 ? "bg-light text-muted" : ""}">
+                  <div class="card-body">
+                    <h6 class="card-title">${p.product_name}</h6>
+                    <p class="card-text text-primary fw-bold mb-1">${formatMoney(p.sell_price)}</p>
+                    <small class="d-block mb-2">คงเหลือ: ${p.current_stock} ชิ้น</small>
+                    <button class="btn btn-sm btn-outline-primary w-100"
+                            onclick="addToCart(${p.product_id})"
+                            ${p.current_stock <= 0 || p.is_active === false ? "disabled" : ""}>
+                      ${p.current_stock <= 0 || p.is_active === false ? "สินค้าหมด" : "+ เพิ่มในตะกร้า"}
+                    </button>
+                  </div>
+                </div>
+              </div>
+            `,
+              )
+              .join("")
+          : '<div class="col-12"><div class="pos-empty-state"><span>⌕</span><strong>ไม่พบสินค้าที่ค้นหา</strong><small>ลองใช้ชื่อสินค้า, SKU หรือเปลี่ยนหมวดหมู่</small></div></div>';
+      }
+
+      function loadSalesSummary() {
+        fetch("/api/sales-summary", { cache: "no-store" })
+          .then(async (res) => {
+            const summary = await res.json();
+            if (!res.ok)
+              throw new Error(summary.message || "โหลดสรุปยอดขายไม่สำเร็จ");
+            return summary;
+          })
+          .then((summary) => {
+            document.getElementById("today-sales").textContent = formatMoney(
+              summary.total_amount,
+            );
+            document.getElementById("today-bills").textContent =
+              summary.bill_count || 0;
+            document.getElementById("today-quantity").textContent =
+              `${summary.total_quantity || 0} ชิ้น`;
+          })
+          .catch((error) => {
+            document.getElementById("today-sales").textContent =
+              "ไม่พร้อมใช้งาน";
+            document.getElementById("today-bills").textContent = "-";
+            document.getElementById("today-quantity").textContent = "-";
+            showToast(error.message || "โหลดสรุปยอดขายไม่สำเร็จ", "error");
+          });
+      }
+
+      function loadSales() {
+        const saleId = document.getElementById("sale-search").value.trim();
+        const query = saleId
+          ? `?limit=10&sale_id=${encodeURIComponent(saleId)}`
+          : "?limit=10";
+        fetch(`/api/sales${query}`, { cache: "no-store" })
+          .then(async (res) => {
+            const sales = await res.json();
+            if (!res.ok)
+              throw new Error(sales.message || "โหลดประวัติการขายไม่สำเร็จ");
+            return sales;
+          })
+          .then((sales) => {
+            document.getElementById("sales-list").innerHTML = sales.length
+              ? sales
+                  .map(
+                    (sale) =>
+                      `<tr><td><strong>#${sale.sale_id}</strong>${sale.status === "cancelled" ? '<span class="badge bg-danger ms-2">ยกเลิกบิล</span>' : sale.status === "partially_returned" ? '<span class="badge bg-warning text-dark ms-2">คืนบางส่วน</span>' : sale.status === "returned" ? '<span class="badge bg-secondary ms-2">คืนครบแล้ว</span>' : ""}</td><td><small>${new Date(sale.created_at).toLocaleString("th-TH")}</small></td><td>${sale.seller_username || "ไม่ระบุ"}</td><td>${sale.item_count} รายการ</td><td>${sale.total_quantity} ชิ้น</td><td class="text-end fw-bold ${sale.status === "cancelled" ? "text-muted text-decoration-line-through" : "text-success"}">${formatMoney(sale.total_amount)}</td><td class="text-end"><button class="btn btn-sm btn-outline-primary" onclick="viewSale(${sale.sale_id})">ดูบิล</button> ${sale.status !== "cancelled" && sale.status !== "returned" ? `<button class="btn btn-sm btn-outline-secondary" onclick="prepareReceipt(${sale.sale_id})">ใบเสร็จ</button>${canManageInventory && sale.status === "completed" ? ` <button class="btn btn-sm btn-outline-danger" onclick="cancelSale(${sale.sale_id})">ยกเลิกบิล</button>` : ""}${canRequestReturn && ["completed", "partially_returned"].includes(sale.status) ? ` <button class="btn btn-sm btn-outline-warning" onclick="openReturnModal(${sale.sale_id})">${canManageInventory ? "คืนสินค้า" : "ขอคืนสินค้า"}</button>` : ""}` : ""}</td></tr>`,
+                  )
+                  .join("")
+              : `<tr><td colspan="7" class="text-center text-muted py-4">${saleId ? `ไม่พบบิลเลขที่ #${saleId}` : "ยังไม่มีประวัติการขาย"}</td></tr>`;
+          })
+          .catch((error) => {
+            document.getElementById("sales-list").innerHTML =
+              `<tr><td colspan="7" class="text-center text-danger py-4">${error.message}</td></tr>`;
+          });
+      }
+
+      function clearSaleSearch() {
+        document.getElementById("sale-search").value = "";
+        loadSales();
+      }
+
+      async function cancelSale(id) {
+        cancellingSaleId = id;
+        document.getElementById("cancel-sale-id").textContent = `#${id}`;
+        document.getElementById("cancel-sale-modal").hidden = false;
+        document.getElementById("confirm-cancel-sale").focus();
+      }
+
+      function closeCancelSale() {
+        document.getElementById("cancel-sale-modal").hidden = true;
+        cancellingSaleId = null;
+      }
+
+      async function confirmCancelSale() {
+        if (!cancellingSaleId) return;
+        const button = document.getElementById("confirm-cancel-sale");
+        button.disabled = true;
+        button.textContent = "กำลังดำเนินการ...";
+        try {
+          const response = await fetch(
+            `/api/sales/${cancellingSaleId}/cancel`,
+            { method: "POST" },
+          );
+          const result = await response.json();
+          if (!response.ok) {
+            showToast(result.message || "ยกเลิกบิลไม่สำเร็จ", "error");
+            return;
+          }
+          closeCancelSale();
+          showToast(result.message || "ยกเลิกบิลสำเร็จ", "success");
+          loadSales();
+          loadSalesSummary();
+          loadPOSProducts();
+        } catch (error) {
+          showToast("เชื่อมต่อระบบไม่สำเร็จ กรุณาลองใหม่อีกครั้ง", "error");
+        } finally {
+          button.disabled = false;
+          button.textContent = "ยืนยันยกเลิกบิล";
+        }
+      }
+
+      async function viewSale(id) {
+        const response = await fetch(`/api/sales/${id}`);
+        const result = await response.json();
+        if (!response.ok) return showToast(result.message, "error");
+        document.getElementById("sale-modal-title").textContent =
+          `บิล #${result.sale.sale_id}`;
+        document.getElementById("sale-modal-meta").textContent =
+          `${new Date(result.sale.created_at).toLocaleString("th-TH")} · ผู้ขาย: ${result.sale.seller_username || "ไม่ระบุ"}`;
+        document.getElementById("sale-modal-items").innerHTML = result.items
+          .map(
+            (item) =>
+              `<div class="sale-modal-item"><div><strong>${item.product_name}</strong><small>${item.quantity} x ${formatMoney(item.unit_price)}</small></div><strong>${formatMoney(item.subtotal)}</strong></div>`,
+          )
+          .join("");
+        document.getElementById("sale-modal-total").textContent = formatMoney(
+          result.sale.total_amount,
+        );
+        document.getElementById("sale-modal-receipt").onclick = () => {
+          closeSaleModal();
+          prepareReceipt(result.sale.sale_id);
+        };
+        const returnButton = document.getElementById("sale-modal-return");
+        const canReturn =
+          canRequestReturn &&
+          ["completed", "partially_returned"].includes(result.sale.status) &&
+          result.items.some((item) => Number(item.available_quantity) > 0);
+        returnButton.hidden = !canReturn;
+        returnButton.onclick = () => {
+          closeSaleModal();
+          openReturnModal(result.sale.sale_id);
+        };
+        document.getElementById("sale-modal").hidden = false;
+        document.getElementById("sale-modal-receipt").focus();
+      }
+
+      function closeSaleModal() {
+        document.getElementById("sale-modal").hidden = true;
+      }
+
+      async function openReturnModal(id) {
+        const response = await fetch(`/api/sales/${id}`);
+        const result = await response.json();
+        if (!response.ok) return showToast(result.message, "error");
+        const items = result.items.filter(
+          (item) => Number(item.available_quantity) > 0,
+        );
+        if (!items.length)
+          return showToast("บิลนี้ไม่มีสินค้าที่คืนได้แล้ว", "error");
+        returningSaleId = id;
+        document.getElementById("return-sale-items").innerHTML = items
+          .map(
+            (item) => `
+              <div class="return-sale-item" data-item-id="${item.item_id}">
+                <div>
+                  <strong>${item.product_name}</strong>
+                  <small>${item.sku} · คืนได้สูงสุด ${item.available_quantity} ชิ้น</small>
+                </div>
+                <input type="number" class="form-control form-control-sm return-qty-input" min="0" max="${item.available_quantity}" value="0" style="width: 80px;" />
+              </div>`
+          )
+          .join("");
+        document.getElementById("return-sale-reason").value = "";
+        document.getElementById("return-sale-modal").hidden = false;
+      }
+
+      function closeReturnSale() {
+        document.getElementById("return-sale-modal").hidden = true;
+        returningSaleId = null;
+      }
+
+      async function confirmReturnSale() {
+        const itemDivs = document.querySelectorAll(".return-sale-item");
+        const items = [];
+        itemDivs.forEach((div) => {
+          const itemId = Number(div.dataset.itemId);
+          const qtyInput = div.querySelector(".return-qty-input");
+          const quantity = Number(qtyInput ? qtyInput.value : 0);
+          if (quantity > 0) {
+            items.push({ item_id: itemId, quantity });
+          }
+        });
+        if (!items.length) {
+          showToast("กรุณาระบุจำนวนสินค้าที่ต้องการคืนอย่างน้อย 1 รายการ", "error");
+          return;
+        }
+        const reason = document.getElementById("return-sale-reason").value.trim();
+        const button = document.getElementById("confirm-return-sale");
+        button.disabled = true;
+        button.textContent = canManageInventory
+          ? `กำลังคืนสินค้า...`
+          : `กำลังส่งคำขอ...`;
+        const endpoint = canManageInventory
+          ? `/api/sales/${returningSaleId}/returns`
+          : `/api/sales/${returningSaleId}/return-requests`;
+        try {
+          const response = await fetch(endpoint, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ items, reason }),
+          });
+          const result = await response.json();
+          if (!response.ok) {
+            showToast(result.message || "ดำเนินการคืนสินค้าไม่สำเร็จ", "error");
+            return;
+          }
+          closeReturnSale();
+          showToast(result.message || "ดำเนินการคืนสินค้าสำเร็จ", "success");
+          loadSales();
+          loadSalesSummary();
+          loadPOSProducts();
+        } catch (error) {
+          showToast("เชื่อมต่อระบบไม่สำเร็จ กรุณาลองใหม่อีกครั้ง", "error");
+        } finally {
+          button.disabled = false;
+          button.textContent = canManageInventory
+            ? "ยืนยันคืนสินค้า"
+            : "ส่งคำขอคืนสินค้า";
+        }
+      }
+
+      async function prepareReceipt(id) {
+        // Fetch shop settings and sale data in parallel
+        const [settingsRes, response] = await Promise.all([
+          fetch('/api/settings', { cache: 'no-store' }),
+          fetch(`/api/sales/${id}`),
+        ]);
+        if (settingsRes.ok) shopSettings = await settingsRes.json();
+        const result = await response.json();
+        if (!response.ok) return appDialog.alert(result.message);
+        const receipt = document.getElementById("receipt-preview");
+        const shopAddr = shopSettings.address ? `<small style="display:block;color:#667085;font-size:10px;margin-top:2px">${shopSettings.address}</small>` : '';
+        const shopContact = [shopSettings.phone, shopSettings.tax_id ? `Tax ID: ${shopSettings.tax_id}` : ''].filter(Boolean).join(' | ');
+        const shopContactLine = shopContact ? `<small style="display:block;color:#667085;font-size:10px;margin-top:1px">${shopContact}</small>` : '';
+        receipt.innerHTML = `
+          <div class="receipt-paper">
+            <div class="receipt-brand"><div class="receipt-mark">✦</div><div><h4>${shopSettings.shop_name}</h4>${shopAddr}${shopContactLine}</div></div>
+            <div class="receipt-title">ใบเสร็จรับเงิน</div>
+            <div class="receipt-meta"><div><span>เลขที่บิล</span><strong>#${result.sale.sale_id}</strong></div><div><span>วันที่</span><strong>${new Date(result.sale.created_at).toLocaleString("th-TH")}</strong></div><div><span>ผู้ขาย</span><strong>${result.sale.seller_username || "ไม่ระบุ"}</strong></div></div>
+            <div class="receipt-heading"><span>รายการสินค้า</span><span>จำนวนเงิน</span></div>
+            ${result.items.map((item) => `<div class="receipt-line"><div><strong>${item.product_name}</strong><small>${item.sku} · ${item.quantity} x ${formatMoney(item.unit_price)}</small></div><strong>${formatMoney(item.subtotal)}</strong></div>`).join("")}
+            <div class="receipt-total"><span>ยอดสุทธิ</span><strong>${formatMoney(result.sale.total_amount)}</strong></div>
+            <div class="receipt-footer"><strong>ชำระเงินเรียบร้อย</strong><span>ขอบคุณที่ใช้บริการ</span><small>กรุณาเก็บใบเสร็จนี้ไว้เป็นหลักฐาน</small></div>
+          </div>
+          <div class="text-end mt-3"><button class="btn btn-primary" onclick="printReceipt()">พิมพ์ใบเสร็จ</button><button class="btn btn-light border ms-2" onclick="this.closest('#receipt-preview').classList.add('d-none')">ปิด</button></div>`;
+        receipt.classList.remove("d-none");
+        receipt.scrollIntoView({ behavior: "smooth", block: "center" });
+      }
+
+      function printReceipt() {
+        const paper = document.querySelector("#receipt-preview .receipt-paper");
+        if (!paper) return;
+        const printWindow = window.open("", "receipt", "width=420,height=700");
+        if (!printWindow)
+          return appDialog.alert(
+            "เบราว์เซอร์บล็อกหน้าพิมพ์ กรุณาอนุญาต pop-up แล้วลองใหม่",
+          );
+        printWindow.document.write(
+          `<!doctype html><html lang="th"><head><meta charset="utf-8"><title>ใบเสร็จ #${paper.querySelector(".receipt-meta strong").textContent}</title><style>body{font-family:Arial,sans-serif;width:80mm;margin:0 auto;padding:12px;color:#18212f}.receipt-brand{align-items:center;display:flex;gap:10px;justify-content:center}.receipt-mark{align-items:center;background:#087f8c;border-radius:50%;color:#fff;display:flex;font-size:20px;height:34px;justify-content:center;width:34px}.receipt-brand h4{font-size:18px;margin:0}.receipt-brand small{color:#667085;letter-spacing:1px}.receipt-title{border-bottom:2px solid #087f8c;border-top:2px solid #087f8c;font-size:16px;font-weight:bold;margin:16px 0;padding:8px 0;text-align:center}.receipt-meta>div,.receipt-heading,.receipt-line,.receipt-total{display:flex;justify-content:space-between;gap:12px}.receipt-meta{font-size:11px}.receipt-meta span,.receipt-meta strong{display:block}.receipt-meta span{color:#667085}.receipt-heading{border-bottom:1px solid #d9dee7;color:#667085;font-size:10px;margin-top:16px;padding-bottom:5px}.receipt-line{border-bottom:1px dotted #d9dee7;margin:10px 0;padding-bottom:8px}.receipt-line small{color:#667085;display:block;font-size:10px;margin-top:3px}.receipt-total{border-top:2px solid #18212f;font-size:17px;margin-top:14px;padding-top:10px}.receipt-footer{border-top:1px dashed #aeb7c4;margin-top:18px;padding-top:12px;text-align:center}.receipt-footer>*{display:block}.receipt-footer span{font-size:12px;margin-top:5px}.receipt-footer small{color:#667085;font-size:10px;margin-top:4px}</style></head><body>${paper.innerHTML}</body></html>`,
+        );
+        printWindow.document.close();
+        printWindow.focus();
+        printWindow.print();
+      }
+
+      function addToCart(id) {
+        const product = productsList.find((p) => p.product_id === id);
+        if (
+          !product ||
+          product.is_active === false ||
+          product.current_stock <= 0
+        ) {
+          showToast("สินค้านี้ไม่พร้อมจำหน่าย", "error");
+          return;
+        }
+        const item = cart.find((c) => c.product_id === id);
+
+        if (item) {
+          if (item.quantity + 1 > product.current_stock) {
+            showToast("สินค้าในสต็อกไม่พอ", "error");
+            return;
+          }
+          item.quantity++;
+        } else {
+          cart.push({ ...product, quantity: 1 });
+        }
+        renderCart();
+      }
+
+      function renderCart() {
+        const tbody = document.getElementById("cart-list");
+        let total = 0;
+        let quantityTotal = 0;
+
+        tbody.innerHTML = cart
+          .map((item) => {
+            const itemTotal = item.sell_price * item.quantity;
+            total += itemTotal;
+            quantityTotal += item.quantity;
+            return `
+            <tr>
+              <td><small>${item.product_name}</small></td>
+              <td>
+                <input type="number" min="1" max="${item.current_stock}" class="form-control form-control-sm" value="${item.quantity}" onchange="updateQty(${item.product_id}, this.value)">
+              </td>
+              <td>${formatMoney(itemTotal)}</td>
+              <td><button class="btn btn-danger btn-sm" onclick="removeFromCart(${item.product_id})">✕</button></td>
+            </tr>
+          `;
+          })
+          .join("");
+
+        document.getElementById("cart-total").textContent = formatMoney(total);
+        document.getElementById("cart-count").textContent =
+          `${quantityTotal} ชิ้น`;
+        document.getElementById("checkout-button").disabled = cart.length === 0;
+        if (cart.length === 0) {
+          tbody.innerHTML =
+            '<tr><td colspan="4"><div class="cart-empty">ยังไม่มีสินค้าในตะกร้า<br /><small>เลือกสินค้าจากด้านซ้ายเพื่อเริ่มขาย</small></div></td></tr>';
+        }
+      }
+
+      function updateQty(id, qty) {
+        const item = cart.find((c) => c.product_id === id);
+        if (item) {
+          const requestedQty = parseInt(qty, 10) || 1;
+          item.quantity = Math.min(
+            Math.max(requestedQty, 1),
+            item.current_stock,
+          );
+        }
+        renderCart();
+      }
+
+      function removeFromCart(id) {
+        cart = cart.filter((c) => c.product_id !== id);
+        renderCart();
+      }
+
+      async function checkout() {
+        if (cart.length === 0)
+          return showToast("กรุณาเลือกสินค้าก่อนทำการชำระเงิน", "error");
+
+        const button = document.getElementById("checkout-button");
+        if (button.disabled) return;
+        const payload = {
+          items: cart.map((c) => ({
+            product_id: c.product_id,
+            quantity: c.quantity,
+          })),
+        };
+
+        button.disabled = true;
+        button.textContent = "กำลังบันทึกการขาย...";
+        try {
+          const response = await fetch("/api/checkout", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload),
+          });
+          const data = await response.json();
+          if (!response.ok || !data.sale) {
+            showToast(data.message || "ชำระเงินไม่สำเร็จ", "error");
+            return;
+          }
+          showToast(`ชำระเงินสำเร็จ · บิล #${data.sale.sale_id}`, "success");
+          prepareReceipt(data.sale.sale_id);
+          cart = [];
+          renderCart();
+          loadPOSProducts();
+          loadSales();
+          loadSalesSummary();
+        } catch (error) {
+          showToast("เชื่อมต่อระบบชำระเงินไม่สำเร็จ", "error");
+        } finally {
+          button.textContent = "ชำระเงิน / ตัดสต็อก";
+          button.disabled = cart.length === 0;
+        }
+      }
+
+      function showToast(message, type = "success") {
+        const toast = document.createElement("div");
+        toast.className = `app-toast ${type}`;
+        toast.innerHTML = `<span>${type === "success" ? "✓" : "!"}</span><strong>${message}</strong>`;
+        document.getElementById("toast-region").appendChild(toast);
+        setTimeout(() => toast.remove(), 3600);
+      }
+
+      document.addEventListener("keydown", (event) => {
+        if (event.key === "Escape") closeSaleModal();
+        if (event.key === "Escape") closeCancelSale();
+        if (event.key === "Escape") closeReturnSale();
+      });
+
+      renderCart();
+    </script>
+  </body>
+</html>

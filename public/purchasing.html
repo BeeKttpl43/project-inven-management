@@ -1,0 +1,711 @@
+<!doctype html>
+<html lang="th">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Stationery Depot | Purchasing</title>
+    <link
+      rel="icon"
+      href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><rect width=%22100%22 height=%22100%22 rx=%2220%22 fill=%22%23087f8c%22/><path d=%22M25 35L50 20L75 35L50 50L25 35Z M25 35V65L50 80V50 M75 35V65L50 80%22 stroke=%22white%22 stroke-width=%226%22 fill=%22none%22/></svg>"
+    />
+    <link
+      href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="/styles.css" />
+    <script src="/formatters.js"></script>
+  </head>
+  <body style="visibility:hidden" class="bg-light">
+    <nav class="navbar navbar-dark mb-4">
+      <div class="container">
+        <a href="/index.html" class="navbar-brand text-decoration-none d-flex align-items-center gap-2">
+          <span class="brand-dot"></span>
+          <span class="shop-name-text">Stationery Depot</span>
+          <span style="color: #e2e8f0; font-size: 0.85em; font-weight: 500;" class="ms-1">| Purchasing</span>
+        </a>
+        <div class="navbar-actions text-white">
+          <a id="users-nav-link" href="/users.html" class="nav-link-btn"
+            >Staff Management</a
+          >
+          <a id="inventory-nav-link" href="/index.html" class="nav-link-btn"
+            >Inventory</a
+          >
+          <a href="/receiving.html" class="nav-link-btn"
+            >Receiving
+            <span id="pending-receiving-badge" class="nav-count-badge d-none"
+              >0</span
+            ></a
+          >
+          <a id="pos-nav-link" href="/pos.html" class="nav-link-btn"
+            >Point of Sale</a
+          >
+        </div>
+        <div class="navbar-account text-white d-flex align-items-center flex-wrap gap-2">
+          <span>User: <strong id="user-display">loading...</strong></span>
+          <button onclick="logout()" class="btn btn-outline-light btn-sm">
+            Sign out
+          </button>
+        </div>
+      </div>
+    </nav>
+
+    <main class="container page-enter pb-5">
+      <section class="report-hero mb-4">
+        <div>
+          <div class="text-uppercase small opacity-75">
+            Procurement workspace
+          </div>
+          <h1>สั่งซื้อสินค้า</h1>
+          <p class="mb-0">
+            สร้างคำสั่งซื้อผ่านซัพพลายเออร์ แล้วตรวจรับในหน้ารับสินค้าเข้า
+          </p>
+        </div>
+        <div class="report-icon">↙</div>
+      </section>
+
+      <section id="reorder-panel" class="card border-0 shadow-sm mb-4 d-none">
+        <div
+          class="card-header bg-white py-3 d-flex justify-content-between align-items-center gap-3 flex-wrap"
+        >
+          <div>
+            <h5 class="mb-1">รายการที่ต้องสั่งซื้อ</h5>
+            <small class="text-muted"
+              >สินค้าเริ่มถึงจุดสั่งซื้อหรือเหลือน้อยกว่าเกณฑ์</small
+            >
+          </div>
+          <span
+            id="reorder-count"
+            class="badge text-bg-warning-subtle text-warning-emphasis"
+            >0 รายการ</span
+          >
+        </div>
+        <div class="card-body">
+          <div id="reorder-list" class="reorder-list"></div>
+        </div>
+      </section>
+
+      <div
+        id="inline-banner"
+        class="alert d-none mb-4"
+        role="status"
+        aria-live="polite"
+      ></div>
+
+      <div class="row g-4">
+        <div class="col-lg-7">
+          <section class="card border-0 shadow-sm">
+            <div class="card-header bg-white py-3">
+              <h5 class="mb-1">สร้างคำสั่งซื้อผ่านซัพพลายเออร์</h5>
+              <small class="text-muted"
+                >สต็อกจะยังไม่เพิ่ม จนกว่าจะตรวจรับในหน้ารับสินค้าเข้า</small
+              >
+            </div>
+            <div class="card-body">
+              <form id="purchase-form" class="row g-3">
+                <div class="col-md-7">
+                  <label class="form-label">ซัพพลายเออร์ / ร้านที่รับมา</label>
+                  <input
+                    id="supplier_name"
+                    class="form-control"
+                    placeholder="เช่น บริษัท เครื่องเขียนไทย จำกัด"
+                    list="supplier-options"
+                    required
+                  />
+                  <datalist id="supplier-options"></datalist>
+                </div>
+                <div class="col-md-5">
+                  <label class="form-label">เลขที่ใบส่งของ</label>
+                  <input
+                    id="document_no"
+                    class="form-control"
+                    placeholder="INV-2026-001"
+                  />
+                </div>
+                <div class="col-md-7">
+                  <label class="form-label">สินค้า</label>
+                  <select
+                    id="purchase-product"
+                    class="form-select"
+                    required
+                  ></select>
+                </div>
+                <div class="col-md-5">
+                  <label class="form-label">ต้นทุนต่อหน่วยของรอบนี้</label>
+                  <input
+                    id="unit_cost"
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    class="form-control"
+                    required
+                  />
+                </div>
+                <div class="col-md-5">
+                  <label class="form-label">จำนวนที่รับเข้า</label>
+                  <input
+                    id="purchase-quantity"
+                    type="number"
+                    min="1"
+                    step="1"
+                    class="form-control"
+                    required
+                  />
+                </div>
+                <div class="col-md-7">
+                  <label class="form-label">ช่องทางติดต่อซัพพลายเออร์</label>
+                  <input
+                    id="supplier_contact"
+                    class="form-control"
+                    placeholder="โทรศัพท์ / Line / เว็บไซต์"
+                  />
+                </div>
+                <div class="col-12">
+                  <label class="form-label">หมายเหตุ</label>
+                  <textarea
+                    id="purchase-notes"
+                    class="form-control"
+                    rows="2"
+                    placeholder="รายละเอียดเพิ่มเติม เช่น รับของไม่ครบหรือมีส่วนลด"
+                  ></textarea>
+                </div>
+                <div class="col-12 text-end">
+                  <button class="btn btn-primary px-4" type="submit">
+                    สร้างคำสั่งซื้อ
+                  </button>
+                </div>
+              </form>
+              <div id="purchase-status" class="mt-3 d-none"></div>
+            </div>
+          </section>
+        </div>
+
+        <div class="col-lg-5">
+          <section class="card border-0 shadow-sm">
+            <div class="card-header bg-white py-3">
+              <h5 class="mb-1">เพิ่มสินค้าใน Catalog</h5>
+              <small class="text-muted"
+                >ต้นทุนล่าสุดใช้เป็นค่าอ้างอิง
+                และแก้ต้นทุนจริงได้ตอนสั่งซื้อ</small
+              >
+            </div>
+            <div class="card-body">
+              <form id="catalog-form" class="row g-3">
+                <div class="col-6">
+                  <label class="form-label">SKU</label
+                  ><input id="catalog-sku" class="form-control" required />
+                </div>
+                <div class="col-6">
+                  <label class="form-label">ชื่อสินค้า</label
+                  ><input id="catalog-name" class="form-control" required />
+                </div>
+                <div class="col-12">
+                  <label class="form-label">หมวดหมู่</label
+                  ><select
+                    id="catalog-category"
+                    class="form-select"
+                    required
+                  ></select>
+                </div>
+                <div class="col-6">
+                  <label class="form-label">ต้นทุนล่าสุด</label
+                  ><input
+                    id="catalog-cost"
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    class="form-control"
+                    required
+                  />
+                </div>
+                <div class="col-6">
+                  <label class="form-label">ราคาขาย</label
+                  ><input
+                    id="catalog-sell"
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    class="form-control"
+                    required
+                  />
+                </div>
+                <div class="col-6">
+                  <label class="form-label">จุดสั่งซื้อ</label
+                  ><input
+                    id="catalog-reorder"
+                    type="number"
+                    min="0"
+                    value="10"
+                    class="form-control"
+                    required
+                  />
+                </div>
+                <div class="col-6 d-flex align-items-end">
+                  <button class="btn btn-outline-primary w-100" type="submit">
+                    เพิ่มเข้า Catalog
+                  </button>
+                </div>
+              </form>
+            </div>
+          </section>
+        </div>
+      </div>
+
+      <section class="card border-0 shadow-sm mt-4 supplier-management-card">
+        <div
+          class="card-header bg-white d-flex justify-content-between align-items-center py-3"
+        >
+          <div>
+            <h5 class="mb-1">Supplier Management</h5>
+            <small class="text-muted"
+              >เจ้าประจำจากประวัติการสั่งซื้อ
+              ราคาและข้อมูลติดต่อครั้งล่าสุด</small
+            >
+          </div>
+          <span id="supplier-count" class="badge text-bg-light">0 เจ้า</span>
+        </div>
+        <div class="card-body p-0 table-responsive">
+          <table class="table align-middle mb-0 supplier-table">
+            <thead class="table-light">
+              <tr>
+                <th>ซัพพลายเออร์</th>
+                <th>ติดต่อ</th>
+                <th>สินค้า</th>
+                <th>สั่งซื้อ</th>
+                <th>ราคาล่าสุด</th>
+                <th>สั่งล่าสุด</th>
+              </tr>
+            </thead>
+            <tbody id="supplier-list">
+              <tr>
+                <td colspan="6" class="text-center text-muted py-4">
+                  กำลังโหลดข้อมูล Supplier...
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <div
+        id="supplier-history-panel"
+        class="receive-modal"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="supplier-history-title"
+        hidden
+      >
+        <div
+          class="receive-modal-backdrop"
+          onclick="closeSupplierHistory()"
+        ></div>
+        <section class="receive-modal-card supplier-history-modal-card">
+          <button
+            class="receive-modal-close"
+            type="button"
+            aria-label="ปิดประวัติ Supplier"
+            onclick="closeSupplierHistory()"
+          >
+            ×
+          </button>
+          <div class="receive-modal-kicker">SUPPLIER HISTORY</div>
+          <h2 id="supplier-history-title">ประวัติการสั่งซื้อ</h2>
+          <p class="receive-modal-copy">
+            ดูรายการสั่งซื้อทั้งหมดของ Supplier รายนี้
+          </p>
+          <div class="table-responsive">
+            <table class="table align-middle mb-0 supplier-history-table">
+              <thead class="table-light">
+                <tr>
+                  <th>วันที่</th>
+                  <th>สินค้า</th>
+                  <th>จำนวน</th>
+                  <th>ราคาต่อหน่วย</th>
+                  <th>เอกสาร</th>
+                  <th>สถานะ</th>
+                </tr>
+              </thead>
+              <tbody id="supplier-history-list"></tbody>
+            </table>
+          </div>
+        </section>
+      </div>
+
+      <section class="card border-0 shadow-sm mt-4">
+        <div
+          class="card-header bg-white d-flex justify-content-between align-items-center py-3"
+        >
+          <div>
+            <h5 class="mb-1">คำสั่งซื้อที่รอรับ</h5>
+            <small class="text-muted"
+              >ดูรายการที่สร้างไว้ก่อนตรวจรับสินค้า</small
+            >
+          </div>
+          <a class="btn btn-sm btn-success" href="/receiving.html"
+            >เปิดหน้ารับสินค้าเข้า</a
+          >
+        </div>
+        <div class="card-body p-0 table-responsive">
+          <table class="table align-middle mb-0">
+            <thead class="table-light">
+              <tr>
+                <th>เลขที่</th>
+                <th>วันที่สั่งซื้อ</th>
+                <th>ซัพพลายเออร์</th>
+                <th>สินค้า</th>
+                <th>จำนวน</th>
+                <th>ต้นทุนรอบนี้ / หน่วย</th>
+                <th>เอกสาร</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody id="order-list"></tbody>
+          </table>
+        </div>
+      </section>
+    </main>
+
+    <script>
+      let products = [];
+      let categories = [];
+      let purchaseHistory = [];
+      let suppliers = [];
+      async function checkAuth() {
+        const response = await fetch("/api/me");
+        const data = await response.json();
+        if (!data.loggedIn) return (window.location.replace("/login.html"));
+        if (!data.permissions?.can_manage_purchasing)
+          return (window.location.replace("/pos.html"));
+        document.body.style.visibility = 'visible';
+        document.getElementById("user-display").textContent =
+          `${data.user.username} (${data.user.role})`;
+        fetch('/api/settings', { cache: 'no-store' })
+          .then((r) => r.json())
+          .then((s) => {
+            if (s.shop_name) {
+              const b = document.querySelector('.shop-name-text') || document.querySelector('.navbar-brand span:nth-child(2)');
+              if (b) b.textContent = s.shop_name;
+              document.title = `${s.shop_name} | Purchasing`;
+            }
+          })
+          .catch(() => {});
+        if (!data.permissions?.can_manage_inventory) {
+          document.getElementById("inventory-nav-link").style.display = "none";
+        }
+        if (!data.permissions?.can_manage_users) {
+          document.getElementById("users-nav-link").style.display = "none";
+        }
+        if (!data.permissions?.can_use_pos) {
+          document.getElementById("pos-nav-link").style.display = "none";
+        }
+        await Promise.all([loadProducts(), loadCategories()]);
+        await Promise.all([
+          loadOrders(),
+          loadSuppliers(),
+          loadSupplierHistory(),
+        ]);
+      }
+      function renderReorderQueue() {
+        const queue = products.filter(
+          (product) =>
+            Number(product.current_stock || 0) <=
+            Number(product.reorder_point ?? 10),
+        );
+        const panel = document.getElementById("reorder-panel");
+        const list = document.getElementById("reorder-list");
+        const count = document.getElementById("reorder-count");
+
+        if (!panel || !list || !count) return;
+
+        if (!queue.length) {
+          panel.classList.add("d-none");
+          list.innerHTML = "";
+          count.textContent = "0 รายการ";
+          return;
+        }
+
+        panel.classList.remove("d-none");
+        count.textContent = `${queue.length} รายการ`;
+        list.innerHTML = queue
+          .map(
+            (product) => `
+              <div class="reorder-item">
+                <div>
+                  <div class="d-flex align-items-center gap-2 mb-1">
+                    <strong>${product.product_name}</strong>
+                    <span class="reorder-chip">${product.current_stock} / ${Number(product.reorder_point ?? 10)} ชิ้น</span>
+                  </div>
+                  <small class="text-muted">${product.sku || "—"} · ${product.category_name || "ทั่วไป"}</small>
+                </div>
+                <button
+                  class="btn btn-sm btn-primary reorder-action"
+                  type="button"
+                  data-product-id="${product.product_id}"
+                >
+                  สร้างใบสั่งซื้อ
+                </button>
+              </div>
+            `,
+          )
+          .join("");
+
+        list.querySelectorAll(".reorder-action").forEach((button) => {
+          button.addEventListener("click", () => {
+            const productId = button.dataset.productId;
+            const select = document.getElementById("purchase-product");
+            if (select) {
+              select.value = productId;
+              const option = select.selectedOptions[0];
+              if (option) {
+                document.getElementById("unit_cost").value =
+                  option.dataset.cost || "";
+              }
+              const supplierInput = document.getElementById("supplier_name");
+              if (supplierInput && !supplierInput.value.trim()) {
+                supplierInput.focus();
+              }
+              window.scrollTo({ top: 120, behavior: "smooth" });
+            }
+          });
+        });
+      }
+
+      async function loadProducts() {
+        const response = await fetch("/api/products");
+        products = await response.json();
+        const select = document.getElementById("purchase-product");
+        select.innerHTML =
+          '<option value="">-- เลือกสินค้า --</option>' +
+          products
+            .map(
+              (p) =>
+                `<option value="${p.product_id}" data-cost="${p.cost_price || 0}">${p.sku} · ${p.product_name} · คงเหลือ ${p.current_stock}</option>`,
+            )
+            .join("");
+        select.onchange = () => {
+          const option = select.selectedOptions[0];
+          document.getElementById("unit_cost").value =
+            option?.dataset.cost || "";
+        };
+        renderReorderQueue();
+        const requestedProduct = new URLSearchParams(
+          window.location.search,
+        ).get("product_id");
+        if (requestedProduct) {
+          select.value = requestedProduct;
+          select.dispatchEvent(new Event("change"));
+        }
+      }
+      async function loadCategories() {
+        const response = await fetch("/api/categories");
+        categories = await response.json();
+        document.getElementById("catalog-category").innerHTML =
+          '<option value="">-- เลือกหมวดหมู่ --</option>' +
+          categories
+            .map(
+              (c) =>
+                `<option value="${c.category_id}">${c.category_name}</option>`,
+            )
+            .join("");
+      }
+      document
+        .getElementById("purchase-form")
+        .addEventListener("submit", async (event) => {
+          event.preventDefault();
+          const body = {
+            supplier_name: document.getElementById("supplier_name").value,
+            supplier_contact: document.getElementById("supplier_contact").value,
+            document_no: document.getElementById("document_no").value,
+            product_id: document.getElementById("purchase-product").value,
+            quantity: document.getElementById("purchase-quantity").value,
+            unit_cost: document.getElementById("unit_cost").value,
+            notes: document.getElementById("purchase-notes").value,
+          };
+          const response = await fetch("/api/purchase-orders", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(body),
+          });
+          const result = await response.json();
+          const status = document.getElementById("purchase-status");
+          status.textContent = result.message;
+          status.className = `alert ${response.ok ? "alert-success" : "alert-danger"} mt-3`;
+          setInlineBanner(
+            result.message ||
+              (response.ok ? "สร้างคำสั่งซื้อสำเร็จ" : "เกิดข้อผิดพลาด"),
+            response.ok ? "success" : "error",
+          );
+          if (response.ok) {
+            event.target.reset();
+            loadOrders();
+            Promise.all([loadSuppliers(), loadSupplierHistory()]);
+            loadProducts();
+          }
+        });
+      document
+        .getElementById("catalog-form")
+        .addEventListener("submit", async (event) => {
+          event.preventDefault();
+          const body = {
+            sku: document.getElementById("catalog-sku").value,
+            product_name: document.getElementById("catalog-name").value,
+            category_id: document.getElementById("catalog-category").value,
+            cost_price: document.getElementById("catalog-cost").value,
+            sell_price: document.getElementById("catalog-sell").value,
+            current_stock: 0,
+            reorder_point: document.getElementById("catalog-reorder").value,
+          };
+          const response = await fetch("/api/products", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(body),
+          });
+          const result = await response.json();
+          setInlineBanner(
+            result.message ||
+              (response.ok
+                ? "เพิ่มสินค้าเข้าสู่ Catalog แล้ว"
+                : "เกิดข้อผิดพลาด"),
+            response.ok ? "success" : "error",
+          );
+          if (response.ok) {
+            event.target.reset();
+            loadProducts();
+          }
+        });
+      async function loadOrders() {
+        const response = await fetch("/api/purchase-orders");
+        const orders = await response.json();
+        const badge = document.getElementById("pending-receiving-badge");
+        if (badge) {
+          badge.textContent = orders.length;
+          badge.classList.toggle("d-none", orders.length === 0);
+        }
+        const tbody = document.getElementById("order-list");
+        tbody.innerHTML = orders.length
+          ? orders
+              .map(
+                (o) =>
+                  `<tr><td>#${o.po_id}</td><td><small>${new Date(o.order_date).toLocaleString("th-TH", { dateStyle: "short", timeStyle: "short" })}</small></td><td><strong>${o.supplier_name || "ไม่ระบุ"}</strong><small class="d-block text-muted">${o.supplier_contact || ""}</small></td><td><strong>${o.product_name}</strong><small class="d-block text-muted">${o.sku}</small></td><td>${o.quantity} ชิ้น</td><td>${formatMoney(o.unit_cost)}</td><td>${o.document_no || "-"}</td><td><a class="btn btn-sm btn-outline-success" href="/receiving.html">ตรวจรับ</a></td></tr>`,
+              )
+              .join("")
+          : '<tr class="inventory-empty-state"><td colspan="8"><strong>ไม่มีรายการรอรับเข้า</strong><small>คำสั่งซื้อที่สร้างใหม่จะแสดงที่นี่จนกว่าจะตรวจรับ</small></td></tr>';
+      }
+      async function loadSuppliers() {
+        const response = await fetch("/api/suppliers", { cache: "no-store" });
+        suppliers = await response.json();
+        const count = document.getElementById("supplier-count");
+        const tbody = document.getElementById("supplier-list");
+        if (!response.ok) {
+          count.textContent = "โหลดไม่สำเร็จ";
+          tbody.innerHTML = `<tr><td colspan="6" class="text-center text-danger py-4">${suppliers.message || "โหลด Supplier ไม่สำเร็จ"}</td></tr>`;
+          return;
+        }
+        count.textContent = `${suppliers.length} เจ้า`;
+        document.getElementById("supplier-options").innerHTML = suppliers
+          .map(
+            (supplier) =>
+              `<option value="${supplier.supplier_name}">${supplier.supplier_contact || ""}</option>`,
+          )
+          .join("");
+        tbody.innerHTML = suppliers.length
+          ? suppliers
+              .map(
+                (supplier) => `
+                  <tr>
+                    <td><button class="btn btn-link supplier-select-button p-0" type="button" data-supplier="${encodeURIComponent(supplier.supplier_name)}">${supplier.supplier_name}</button></td>
+                    <td>${supplier.supplier_contact || "-"}</td>
+                    <td>${supplier.product_count} รายการ</td>
+                    <td>${supplier.order_count} ครั้ง</td>
+                    <td><strong class="text-primary">${formatMoney(supplier.latest_unit_cost)}</strong></td>
+                    <td><small>${new Date(supplier.last_order_date).toLocaleDateString("th-TH")}</small></td>
+                  </tr>
+                `,
+              )
+              .join("")
+          : '<tr class="inventory-empty-state"><td colspan="6"><strong>ยังไม่มีประวัติ Supplier</strong><small>ข้อมูลจะแสดงหลังจากสร้างคำสั่งซื้อ</small></td></tr>';
+      }
+      async function loadSupplierHistory() {
+        const response = await fetch("/api/purchase-orders?status=all", {
+          cache: "no-store",
+        });
+        purchaseHistory = response.ok ? await response.json() : [];
+      }
+      function showSupplierHistory(supplierName) {
+        const history = purchaseHistory.filter(
+          (order) => order.supplier_name === supplierName,
+        );
+        document.getElementById("supplier-history-panel").hidden = false;
+        document.getElementById("supplier-history-title").textContent =
+          `ประวัติการสั่งซื้อ: ${supplierName}`;
+        document.getElementById("supplier-history-list").innerHTML =
+          history.length
+            ? history
+                .map(
+                  (order) => `
+                  <tr>
+                    <td><small>${new Date(order.order_date).toLocaleDateString("th-TH")}</small></td>
+                    <td><strong>${order.product_name}</strong><small class="d-block text-muted">${order.sku}</small></td>
+                    <td>${order.quantity} ชิ้น</td>
+                    <td><strong class="text-primary">${formatMoney(order.unit_cost)}</strong></td>
+                    <td>${order.document_no || "-"}</td>
+                    <td><span class="badge ${order.status === "received" ? "text-bg-success" : "text-bg-warning"}">${order.status === "received" ? "รับเข้าแล้ว" : "รอตรวจรับ"}</span></td>
+                  </tr>
+                `,
+                )
+                .join("")
+            : '<tr class="inventory-empty-state"><td colspan="6"><strong>ไม่พบประวัติการสั่งซื้อ</strong><small>ยังไม่มีคำสั่งซื้อของ Supplier รายนี้</small></td></tr>';
+      }
+      function closeSupplierHistory() {
+        document.getElementById("supplier-history-panel").hidden = true;
+      }
+      function fillSupplierContact() {
+        const name = document.getElementById("supplier_name").value.trim();
+        const supplier = suppliers.find(
+          (item) => item.supplier_name.toLowerCase() === name.toLowerCase(),
+        );
+        if (supplier) {
+          document.getElementById("supplier_contact").value =
+            supplier.supplier_contact || "";
+        }
+      }
+      document
+        .getElementById("supplier_name")
+        .addEventListener("change", fillSupplierContact);
+      document
+        .getElementById("supplier-list")
+        .addEventListener("click", (event) => {
+          const button = event.target.closest(".supplier-select-button");
+          if (button) {
+            document.getElementById("supplier_name").value = decodeURIComponent(
+              button.dataset.supplier,
+            );
+            fillSupplierContact();
+            showSupplierHistory(decodeURIComponent(button.dataset.supplier));
+          }
+        });
+      document.addEventListener("keydown", (event) => {
+        if (event.key === "Escape") closeSupplierHistory();
+      });
+      function logout() {
+        fetch("/api/logout", { method: "POST" }).then(() =>
+          window.location.replace("/login.html"),
+        );
+      }
+      function setInlineBanner(message, type = "success") {
+        const banner = document.getElementById("inline-banner");
+        if (!banner) return;
+        const tone = type === "error" ? "alert-danger" : "alert-success";
+        banner.className = `alert ${tone} mb-4`;
+        banner.textContent = message;
+        banner.classList.remove("d-none");
+        window.setTimeout(() => {
+          banner.classList.add("d-none");
+        }, 3600);
+      }
+      window.addEventListener("pageshow", (event) => {
+        if (event.persisted) window.location.reload();
+      });
+      checkAuth();
+    </script>
+  </body>
+</html>

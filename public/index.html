@@ -1,0 +1,1361 @@
+<!doctype html>
+<html lang="th">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Stationery Depot | Inventory Management</title>
+    <link
+      rel="icon"
+      href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><rect width=%22100%22 height=%22100%22 rx=%2220%22 fill=%22%23087f8c%22/><path d=%22M25 35L50 20L75 35L50 50L25 35Z M25 35V65L50 80V50 M75 35V65L50 80%22 stroke=%22white%22 stroke-width=%226%22 fill=%22none%22/></svg>"
+    />
+    <link
+      href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="/styles.css" />
+    <script src="/formatters.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  </head>
+  <body style="visibility:hidden" class="bg-light">
+    <nav class="navbar navbar-dark mb-4">
+      <div class="container">
+        <a href="/index.html" class="navbar-brand text-decoration-none d-flex align-items-center gap-2">
+          <span class="brand-dot"></span>
+          <span class="shop-name-text">Stationery Depot</span>
+        </a>
+        <div class="navbar-actions text-white">
+          <a href="/users.html" id="btn-users" class="nav-link-btn"
+            >Staff Management</a
+          >
+          <a href="/pos.html" id="btn-pos" class="nav-link-btn"
+            >Point of Sale</a
+          >
+          <a href="/stocktake.html" id="btn-stocktake" class="nav-link-btn"
+            >Stocktake
+            <span id="stocktake-request-badge" class="nav-count-badge d-none"
+              >0</span
+            ></a
+          >
+          <a href="/sales.html" id="btn-sales-report" class="nav-link-btn"
+            >Sales Reports</a
+          >
+          <a href="/purchasing.html" id="btn-purchasing" class="nav-link-btn"
+            >Purchasing</a
+          >
+          <a href="/receiving.html" id="btn-receiving" class="nav-link-btn"
+            >Receiving
+            <span id="pending-receiving-badge" class="nav-count-badge d-none"
+              >0</span
+            ></a
+          >
+          <a
+            href="/return-requests.html"
+            id="btn-return-requests"
+            class="nav-link-btn"
+            >Return Requests
+            <span id="return-request-badge" class="nav-count-badge d-none"
+              >0</span
+            ></a
+          >
+          <a
+            href="/product-delete-requests.html"
+            id="btn-product-delete-requests"
+            class="nav-link-btn"
+            >Delete Requests
+            <span
+              id="product-delete-request-badge"
+              class="nav-count-badge d-none"
+              >0</span
+            ></a
+          >
+          <a
+            href="javascript:void(0)"
+            id="btn-shop-settings"
+            class="nav-link-btn d-none"
+            onclick="openShopSettingsModal()"
+            >Shop Settings</a
+          >
+        </div>
+        <div class="navbar-account text-white d-flex align-items-center flex-wrap gap-2">
+          <span>User: <strong id="user-display">loading...</strong></span>
+          <button onclick="logout()" class="btn btn-outline-light btn-sm">
+            Sign out
+          </button>
+        </div>
+      </div>
+    </nav>
+
+    <div class="container">
+      <section class="hero-strip">
+        <div
+          class="d-flex justify-content-between align-items-end gap-3 flex-wrap"
+        >
+          <div>
+            <div class="text-uppercase small opacity-75 mb-2">
+              Inventory overview
+            </div>
+            <h1 class="h2 mb-1">ภาพรวมคลังสินค้า</h1>
+            <p class="mb-0 opacity-75">
+              ติดตามสินค้าและดูแลหมวดหมู่จากที่เดียว
+            </p>
+            <small id="dashboard-updated-at" class="dashboard-updated"
+              >กำลังซิงก์ข้อมูล...</small
+            >
+            <button
+              id="refresh-dashboard-button"
+              class="btn btn-sm btn-light dashboard-refresh-button"
+              type="button"
+              onclick="refreshDashboard()"
+            >
+              <span aria-hidden="true">↻</span> รีเฟรชข้อมูล
+            </button>
+          </div>
+          <div class="d-flex gap-2">
+            <div class="metric">
+              <span class="small opacity-75">สินค้าทั้งหมด</span
+              ><strong id="metric-products">0</strong>
+            </div>
+            <div class="metric">
+              <span class="small opacity-75">ใกล้หมด</span
+              ><strong id="metric-low">0</strong>
+            </div>
+            <div
+              id="metric-reorder-card"
+              class="metric metric-critical"
+              title="จำนวนสินค้าที่เหลือเท่ากับหรือต่ำกว่าจุดสั่งซื้อ"
+            >
+              <span class="small opacity-75">ถึงจุดสั่งซื้อ</span
+              ><strong id="metric-reorder">0</strong>
+            </div>
+            <div class="metric">
+              <span class="small opacity-75">สต็อกรวม</span
+              ><strong id="metric-units">0</strong>
+            </div>
+            <div class="metric">
+              <span class="small opacity-75">หมดสต็อก</span
+              ><strong id="metric-out">0</strong>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      </section>
+
+      <section
+        id="product-delete-notifications"
+        class="alert alert-info d-none mb-4"
+        aria-live="polite"
+      ></section>
+      <div
+        id="low-stock-alert"
+        class="alert low-stock-panel d-none mb-4"
+        role="alert"
+      >
+        <div
+          class="d-flex align-items-center justify-content-between gap-3 flex-wrap"
+        >
+          <div class="d-flex align-items-center gap-3">
+            <div class="alert-icon">!</div>
+            <div>
+              <h5 class="alert-heading mb-0">รายการที่ต้องสั่งซื้อ</h5>
+              <small class="low-stock-subtitle"
+                >สินค้าที่ถึงจุดสั่งซื้อหรือเหลือน้อยกว่าจุดสั่งซื้อ</small
+              >
+            </div>
+          </div>
+          <span class="low-stock-badge" id="low-stock-count">0 รายการ</span>
+        </div>
+        <hr />
+        <ul id="low-stock-list" class="mb-0 ps-0 style-none"></ul>
+      </div>
+
+      <div class="stock-legend" aria-label="คำอธิบายสถานะสินค้า">
+        <span class="legend-label">สถานะสินค้า:</span>
+        <span class="legend-chip success">ปกติ</span>
+        <span class="legend-chip warning">ถึงจุดสั่งซื้อ</span>
+        <span class="legend-chip danger">หมดสต็อก</span>
+      </div>
+
+      <div class="row g-4">
+        <div class="col-12">
+          <div class="card border-0 shadow-sm">
+            <div
+              class="card-body d-flex justify-content-between align-items-center gap-3 flex-wrap"
+            >
+              <div>
+                <h5 class="mb-1">จัดการสินค้าใน Catalog</h5>
+                <p class="text-muted mb-0">
+                  เพิ่มสินค้าใหม่หรือแก้ไขข้อมูลสินค้าได้จากหน้า Purchasing
+                </p>
+                <span class="system-status-pill">FIFO ต้นทุนอัตโนมัติ</span>
+              </div>
+              <a href="/purchasing.html" class="btn btn-primary"
+                >เปิด Purchasing & Receiving</a
+              >
+            </div>
+          </div>
+        </div>
+
+        <div class="col-lg-7">
+          <div class="card border-0 shadow-sm dashboard-insight-card">
+            <div class="card-header bg-white py-3">
+              <div>
+                <h5 class="mb-1">สุขภาพสต็อก</h5>
+                <small class="text-muted"
+                  >เทียบจำนวนคงเหลือกับจุดสั่งซื้อ</small
+                >
+              </div>
+            </div>
+            <div class="card-body" id="stock-health-panel">
+              <div class="insight-loading">กำลังประมวลผลข้อมูล...</div>
+            </div>
+          </div>
+        </div>
+        <div class="col-lg-5">
+          <div class="card border-0 shadow-sm dashboard-insight-card">
+            <div class="card-header bg-white py-3">
+              <div>
+                <h5 class="mb-1">หมวดหมู่เด่น</h5>
+                <small class="text-muted">จำนวนสินค้าแยกตามหมวดหมู่</small>
+              </div>
+            </div>
+            <div class="card-body" id="category-insight-list">
+              <div class="insight-loading">กำลังประมวลผลข้อมูล...</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- ตารางสินค้า -->
+        <div class="col-12">
+          <div class="card border-0 shadow-sm">
+            <div class="card-header bg-white py-3">
+              <div
+                class="d-flex justify-content-between align-items-center gap-2 flex-wrap"
+              >
+                <div class="inventory-heading">
+                  <h5 class="mb-0">รายการสินค้าคงคลัง</h5>
+                  <small id="product-result-count" class="text-muted"
+                    >กำลังโหลด...</small
+                  >
+                </div>
+                <div class="inventory-filters">
+                  <input
+                    id="product-search"
+                    class="form-control form-control-sm"
+                    placeholder="ค้นหาชื่อหรือ SKU"
+                  />
+                  <select
+                    id="product-category-filter"
+                    class="form-select form-select-sm"
+                  >
+                    <option value="">ทุกหมวดหมู่</option>
+                  </select>
+                  <button
+                    class="btn btn-sm btn-outline-primary"
+                    onclick="exportProductsCsv()"
+                  >
+                    ส่งออก CSV
+                  </button>
+                </div>
+              </div>
+            </div>
+            <div class="card-body p-0">
+              <table class="table table-hover align-middle mb-0">
+                <thead class="table-light">
+                  <tr>
+                    <th>SKU</th>
+                    <th>ชื่อสินค้า</th>
+                    <th>หมวดหมู่</th>
+                    <th>ต้นทุน / ราคาขาย</th>
+                    <th>คงเหลือ</th>
+                    <th class="text-center">จัดการ</th>
+                  </tr>
+                </thead>
+                <tbody id="product-list"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+      <!-- legacy product form removed; use purchasing.html -->
+      <!--
+                <input type="hidden" id="edit-product-id" value="" />
+                <div class="mb-3">
+                  <label class="form-label">รหัสสินค้า (SKU)</label>
+                  <input
+                    type="text"
+                    id="sku"
+                    class="form-control"
+                    placeholder="SKU005"
+                    required
+                  />
+                  <small id="sku-status" class="form-text"></small>
+                </div>
+                <div class="mb-3">
+                  <label class="form-label">ชื่อสินค้า</label>
+                  <input
+                    type="text"
+                    id="product_name"
+                    class="form-control"
+                    placeholder="ดินสอสี 12 สี"
+                    required
+                  />
+                </div>
+                <div class="mb-3">
+                  <label class="form-label">หมวดหมู่</label>
+                  <select id="category_id" class="form-select" required>
+                    <option value="">-- เลือกหมวดหมู่ --</option>
+                  </select>
+                </div>
+                <div class="mb-3">
+                  <label class="form-label">ราคาต้นทุน (บาท)</label>
+                  <input
+                    type="number"
+                    step="0.01"
+                    min="0"
+                    id="cost_price"
+                    class="form-control"
+                    placeholder="25.00"
+                    required
+                  />
+                </div>
+                <div class="mb-3">
+                  <label class="form-label">ราคาขาย (บาท)</label>
+                  <input
+                    type="number"
+                    step="0.01"
+                    id="sell_price"
+                    class="form-control"
+                    placeholder="45.00"
+                    required
+                  />
+                </div>
+                <div class="mb-3">
+                  <label class="form-label">จำนวนคงเหลือ</label>
+                  <input
+                    type="number"
+                    id="current_stock"
+                    class="form-control"
+                    placeholder="30"
+                    required
+                  />
+                </div>
+                <div class="mb-3">
+                  <label class="form-label">จุดสั่งซื้อขั้นต่ำ</label>
+                  <input
+                    type="number"
+                    min="0"
+                    id="reorder_point"
+                    class="form-control"
+                    placeholder="10"
+                    required
+                  />
+                </div>
+                <div class="mb-3" id="stock-note-field">
+                  <label class="form-label"
+                    >เหตุผลการปรับสต็อก
+                    <small class="text-muted">(ถ้ามี)</small></label
+                  >
+                  <input
+                    type="text"
+                    id="stock_note"
+                    class="form-control"
+                    maxlength="200"
+                    placeholder="เช่น นับสต็อกใหม่ หรือสินค้าชำรุด"
+                  />
+                </div>
+                <button
+                  type="submit"
+                  id="btn-submit"
+                  class="btn btn-success w-100 mb-2"
+                >
+                  บันทึกสินค้า
+                </button>
+                <button
+                  type="button"
+                  id="btn-cancel-edit"
+                  class="btn btn-secondary w-100 d-none"
+                  onclick="resetForm()"
+                >
+                  ยกเลิกการแก้ไข
+                </button>
+              </form>
+            </div>
+          </div>
+        </div>
+        <div class="col-md-8">
+          <div class="card border-0 shadow-sm">
+            <div class="card-header bg-white py-3">
+              <div
+                class="d-flex justify-content-between align-items-center gap-2 flex-wrap"
+              >
+                <h5 class="mb-0">รายการสินค้าคงคลัง</h5>
+                <div class="inventory-filters">
+                  <input
+                    id="product-search"
+                    class="form-control form-control-sm"
+                    placeholder="ค้นหาชื่อหรือ SKU"
+                  />
+                  <select
+                    id="product-category-filter"
+                    class="form-select form-select-sm"
+                  >
+                    <option value="">ทุกหมวดหมู่</option>
+                  </select>
+                  <button
+                    class="btn btn-sm btn-outline-primary"
+                    onclick="exportProductsCsv()"
+                  >
+                    ส่งออก CSV
+                  </button>
+                </div>
+              </div>
+            </div>
+            <div class="card-body p-0">
+              <table class="table table-hover align-middle mb-0">
+                <thead class="table-light">
+                  <tr>
+                    <th>SKU</th>
+                    <th>ชื่อสินค้า</th>
+                    <th>หมวดหมู่</th>
+                    <th>ต้นทุน / ราคาขาย</th>
+                    <th>คงเหลือ</th>
+                    <th class="text-center">จัดการ</th>
+                  </tr>
+                </thead>
+                <tbody id="product-list"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div> -->
+
+      <details class="card mt-4 mb-5 section-collapse">
+        <summary class="section-summary card-header bg-white py-3">
+          <div>
+            <h5 class="mb-1">หมวดหมู่สินค้า</h5>
+            <small class="text-muted"
+              >เพิ่ม แก้ไข หรือลบหมวดหมู่ที่ใช้กับสินค้า</small
+            >
+          </div>
+          <span class="badge category-chip" id="category-count"
+            >0 หมวดหมู่</span
+          >
+          <span class="section-chevron">⌄</span>
+        </summary>
+        <div class="card-body">
+          <form id="category-form" class="row g-2 mb-3">
+            <input type="hidden" id="edit-category-id" />
+            <div class="col-md-8">
+              <input
+                class="form-control"
+                id="category-name"
+                placeholder="เช่น อุปกรณ์ศิลปะ"
+                required
+              />
+            </div>
+            <div class="col-md-2">
+              <button class="btn btn-primary w-100" id="category-submit">
+                เพิ่มหมวดหมู่
+              </button>
+            </div>
+            <div class="col-md-2">
+              <button
+                type="button"
+                class="btn btn-light border w-100 d-none"
+                id="category-cancel"
+                onclick="resetCategoryForm()"
+              >
+                ยกเลิก
+              </button>
+            </div>
+          </form>
+          <div id="category-list" class="row g-2"></div>
+        </div>
+      </details>
+
+      <details class="card mb-5 section-collapse">
+        <summary class="section-summary card-header bg-white py-3">
+          <h5 class="mb-0">ประวัติการเคลื่อนไหวล่าสุด</h5>
+          <span class="section-chevron">⌄</span>
+        </summary>
+        <div class="section-toolbar">
+          <button
+            class="btn btn-sm btn-light border"
+            onclick="loadMovementHistory()"
+          >
+            รีเฟรช
+          </button>
+        </div>
+        <div class="card-body p-0 table-responsive">
+          <table class="table align-middle mb-0">
+            <thead class="table-light">
+              <tr>
+                <th>เวลา</th>
+                <th>สินค้า</th>
+                <th>ประเภท</th>
+                <th>จำนวน</th>
+                <th>ผู้ทำรายการ</th>
+                <th>หมายเหตุ</th>
+              </tr>
+            </thead>
+            <tbody id="movement-list"></tbody>
+          </table>
+        </div>
+      </details>
+    </div>
+
+    <script src="/dialog.js"></script>
+    <script>
+      let globalProducts = [];
+      let globalCategories = [];
+
+      fetch("/api/me")
+        .then((res) => res.json())
+        .then((data) => {
+          if (!data.loggedIn) {
+            window.location.replace("/login.html");
+          } else {
+            if (
+              !data.permissions?.can_manage_inventory &&
+              !data.permissions?.can_manage_users
+            ) {
+              const destination = data.permissions?.can_manage_purchasing
+                ? "/purchasing.html"
+                : data.permissions?.can_view_sales
+                  ? "/sales.html"
+                  : data.permissions?.can_use_pos
+                    ? "/pos.html"
+                    : "/users.html";
+              window.location.href = destination;
+              return;
+            }
+            document.body.style.visibility = 'visible';
+            if (!data.permissions?.can_manage_users) {
+              document.getElementById("btn-users").style.display = "none";
+            }
+            if (!data.permissions?.can_use_pos) {
+              document.getElementById("btn-pos").style.display = "none";
+            }
+            if (
+              !data.permissions?.can_submit_stocktake &&
+              !data.permissions?.can_manage_inventory
+            ) {
+              document.getElementById("btn-stocktake").style.display = "none";
+            }
+            if (!data.permissions?.can_view_sales) {
+              document.getElementById("btn-sales-report").style.display =
+                "none";
+            }
+            if (!data.permissions?.can_manage_purchasing) {
+              document.getElementById("btn-purchasing").style.display = "none";
+              document.getElementById("btn-receiving").style.display = "none";
+            }
+            if (!data.permissions?.can_manage_inventory) {
+              document.getElementById("btn-return-requests").style.display =
+                "none";
+              document.getElementById(
+                "btn-product-delete-requests",
+              ).style.display = "none";
+            }
+            if (data.user?.role === "admin") {
+              document.getElementById("btn-shop-settings").classList.remove("d-none");
+            }
+            document.getElementById("user-display").textContent =
+              `${data.user.username} (${data.user.role})`;
+            fetch("/api/settings")
+              .then((res) => res.json())
+              .then((settings) => {
+                if (settings.shop_name) {
+                  const brand = document.querySelector(".shop-name-text");
+                  if (brand) brand.textContent = settings.shop_name;
+                  document.title = `${settings.shop_name} | Inventory Management`;
+                }
+              })
+              .catch(() => {});
+            loadCategories();
+            loadProducts();
+            if (data.permissions?.can_manage_purchasing) {
+              loadPendingReceivingBadge();
+            }
+            if (data.permissions?.can_manage_inventory) {
+              loadStocktakeRequestBadge();
+              window.setInterval(loadStocktakeRequestBadge, 30000);
+              loadReturnRequestBadge();
+              window.setInterval(loadReturnRequestBadge, 30000);
+              loadProductDeleteRequestBadge();
+              window.setInterval(loadProductDeleteRequestBadge, 30000);
+              loadProductDeleteNotifications();
+              window.setInterval(loadProductDeleteNotifications, 30000);
+            }
+          }
+        });
+
+      function loadPendingReceivingBadge() {
+        return fetch("/api/purchase-orders?status=pending", {
+          cache: "no-store",
+        })
+          .then((res) => (res.ok ? res.json() : []))
+          .then((orders) => {
+            const badge = document.getElementById("pending-receiving-badge");
+            if (!badge) return;
+            badge.textContent = orders.length;
+            badge.classList.toggle("d-none", orders.length === 0);
+          });
+      }
+
+      function loadReturnRequestBadge() {
+        return fetch("/api/sale-return-requests", { cache: "no-store" })
+          .then((res) => (res.ok ? res.json() : []))
+          .then((requests) => {
+            const badge = document.getElementById("return-request-badge");
+            if (!badge) return;
+            badge.textContent = requests.length;
+            badge.classList.toggle("d-none", requests.length === 0);
+          });
+      }
+
+      function loadStocktakeRequestBadge() {
+        return Promise.all([
+          fetch("/api/stocktake-approval-sessions", { cache: "no-store" }).then(
+            (res) => (res.ok ? res.json() : []),
+          ),
+          fetch("/api/stocktake-requests", { cache: "no-store" }).then((res) =>
+            res.ok ? res.json() : [],
+          ),
+        ]).then(([sessions, requests]) => {
+          const badge = document.getElementById("stocktake-request-badge");
+          if (!badge) return;
+          const pendingCount = sessions.length + requests.length;
+          badge.textContent = pendingCount;
+          badge.classList.toggle("d-none", pendingCount === 0);
+        });
+      }
+
+      function loadProductDeleteRequestBadge() {
+        return fetch("/api/product-delete-requests", { cache: "no-store" })
+          .then((res) => (res.ok ? res.json() : []))
+          .then((requests) => {
+            const badge = document.getElementById(
+              "product-delete-request-badge",
+            );
+            if (!badge) return;
+            badge.textContent = requests.length;
+            badge.classList.toggle("d-none", requests.length === 0);
+          });
+      }
+
+      function loadProductDeleteNotifications() {
+        return fetch("/api/my-product-delete-notifications", {
+          cache: "no-store",
+        })
+          .then((res) => (res.ok ? res.json() : []))
+          .then((notifications) => {
+            const panel = document.getElementById(
+              "product-delete-notifications",
+            );
+            panel.replaceChildren();
+            panel.classList.toggle("d-none", notifications.length === 0);
+            for (const notification of notifications) {
+              const row = document.createElement("div");
+              row.className =
+                "d-flex justify-content-between align-items-center gap-3 flex-wrap py-1";
+              const message = document.createElement("span");
+              const snapshot = notification.product_snapshot || {};
+              message.textContent =
+                notification.status === "approved"
+                  ? `คำขอลบ ${snapshot.product_name || "สินค้า"} ได้รับอนุมัติแล้ว สินค้าถูกลบออกจากแคตตาล็อก`
+                  : `คำขอลบ ${snapshot.product_name || "สินค้า"} ไม่ได้รับอนุมัติ: ${notification.decision_note || "ไม่ระบุเหตุผล"}`;
+              const acknowledge = document.createElement("button");
+              acknowledge.type = "button";
+              acknowledge.className = "btn btn-sm btn-outline-dark";
+              acknowledge.textContent = "รับทราบ";
+              acknowledge.addEventListener("click", () =>
+                fetch(
+                  `/api/my-product-delete-notifications/${notification.request_id}/read`,
+                  {
+                    method: "POST",
+                  },
+                ).then(loadProductDeleteNotifications),
+              );
+              row.append(message, acknowledge);
+              panel.append(row);
+            }
+          });
+      }
+
+      function logout() {
+        fetch("/api/logout", { method: "POST" }).then(() =>
+          window.location.replace("/login.html"),
+        );
+      }
+
+      window.addEventListener("pageshow", (event) => {
+        if (event.persisted) window.location.reload();
+      });
+
+      function loadProducts() {
+        return fetch("/api/products?include_inactive=true", {
+          cache: "no-store",
+        })
+          .then((res) => res.json())
+          .then((products) => {
+            globalProducts = products;
+            document.getElementById("dashboard-updated-at").textContent =
+              `อัปเดตล่าสุด ${new Date().toLocaleTimeString("th-TH", {
+                hour: "2-digit",
+                minute: "2-digit",
+              })}`;
+            document.getElementById("metric-products").textContent =
+              products.length;
+            document.getElementById("metric-units").textContent =
+              products.reduce(
+                (total, product) => total + Number(product.current_stock || 0),
+                0,
+              );
+            document.getElementById("metric-out").textContent = products.filter(
+              (product) => Number(product.current_stock || 0) <= 0,
+            ).length;
+            renderDashboardInsights(products);
+            const tbody = document.getElementById("product-list");
+            tbody.innerHTML = products.length
+              ? products
+                  .map((p) => {
+                    const stockLevel =
+                      Number(p.current_stock || 0) <= 0
+                        ? "danger"
+                        : Number(p.current_stock || 0) <=
+                            Number(p.reorder_point ?? 10)
+                          ? "warning"
+                          : "success";
+                    const stockLabel =
+                      Number(p.current_stock || 0) <= 0
+                        ? "หมดสต็อก"
+                        : Number(p.current_stock || 0) <=
+                            Number(p.reorder_point ?? 10)
+                          ? "ถึงจุดสั่งซื้อ"
+                          : "ปกติ";
+
+                    return `
+              <tr data-search="${p.sku} ${p.product_name}" data-category="${p.category_id || ""}" class="product-row stock-status-${stockLevel}">
+                <td><span class="product-sku">${p.sku}</span></td>
+                <td>
+                  <div class="product-name-block">
+                    <strong>${p.product_name}</strong>
+                    <span class="status-tag ${p.is_active === false ? "muted" : "ok"}">${p.is_active === false ? "ปิดขาย" : "เปิดขาย"}</span>
+                  </div>
+                </td>
+                <td><span class="category-pill">${p.category_name || "ทั่วไป"}</span></td>
+                <td>
+                  <div class="price-stack">
+                    <small class="text-muted">ทุน ${formatMoney(p.cost_price)}</small>
+                    <strong class="d-block text-primary">ขาย ${formatMoney(p.sell_price)}</strong>
+                  </div>
+                </td>
+                <td>
+                  <div class="stock-cell">
+                    <span class="stock-pill ${stockLevel}">${p.current_stock} ชิ้น</span>
+                    <small class="stock-note ${stockLevel === "success" ? "muted" : ""}">${stockLabel}</small>
+                  </div>
+                </td>
+                <td class="text-center">
+                  <a class="btn btn-sm btn-outline-primary product-row-action" href="/product-edit.html?id=${p.product_id}">แก้ไขสินค้า</a>
+                </td>
+              </tr>
+            `;
+                  })
+                  .join("")
+              : `<tr class="inventory-empty-state">
+                  <td colspan="6">
+                    <strong>ยังไม่มีสินค้าในคลัง</strong>
+                    <small>เพิ่มสินค้าใหม่จากหน้า Purchasing เพื่อเริ่มจัดการสต็อก</small>
+                    <a class="btn btn-sm btn-primary" href="/purchasing.html">ไปหน้า Purchasing</a>
+                  </td>
+                </tr>`;
+
+            document.getElementById("product-result-count").textContent =
+              `${products.length} รายการ`;
+
+            filterProducts();
+            checkLowStock(products);
+            return loadMovementHistory();
+          });
+      }
+
+      async function refreshDashboard() {
+        const button = document.getElementById("refresh-dashboard-button");
+        if (button.disabled) return;
+        button.disabled = true;
+        button.classList.add("is-refreshing");
+        button.innerHTML = '<span aria-hidden="true">↻</span> กำลังรีเฟรช...';
+        try {
+          await Promise.all([
+            loadProducts(),
+            loadCategories(),
+            loadPendingReceivingBadge(),
+            loadReturnRequestBadge(),
+          ]);
+          button.innerHTML = '<span aria-hidden="true">✓</span> อัปเดตแล้ว';
+        } catch (error) {
+          button.innerHTML =
+            '<span aria-hidden="true">!</span> รีเฟรชไม่สำเร็จ';
+        } finally {
+          button.disabled = false;
+          button.classList.remove("is-refreshing");
+          window.setTimeout(() => {
+            button.innerHTML = '<span aria-hidden="true">↻</span> รีเฟรชข้อมูล';
+          }, 1800);
+        }
+      }
+      function renderDashboardInsights(products) {
+        const statusCounts = products.reduce(
+          (counts, product) => {
+            const stock = Number(product.current_stock || 0);
+            const reorderPoint = Number(product.reorder_point ?? 10);
+            if (stock <= 0) counts.out += 1;
+            else if (stock <= reorderPoint) counts.low += 1;
+            else counts.healthy += 1;
+            return counts;
+          },
+          { healthy: 0, low: 0, out: 0 },
+        );
+        const total = products.length || 1;
+        const statusRows = [
+          { label: "สต็อกปกติ", value: statusCounts.healthy, tone: "healthy" },
+          { label: "ถึงจุดสั่งซื้อ", value: statusCounts.low, tone: "low" },
+          { label: "หมดสต็อก", value: statusCounts.out, tone: "out" },
+        ];
+        document.getElementById("stock-health-panel").innerHTML = statusRows
+          .map(
+            (row) => `
+            <div class="insight-row">
+              <div class="d-flex justify-content-between gap-3 mb-2">
+                <span><i class="insight-dot ${row.tone}"></i>${row.label}</span>
+                <strong>${row.value} รายการ</strong>
+              </div>
+              <div class="insight-track"><span class="insight-fill ${row.tone}" style="width: ${(row.value / total) * 100}%"></span></div>
+            </div>
+          `,
+          )
+          .join("");
+
+        const categoryCounts = products.reduce((counts, product) => {
+          const name = product.category_name || "ทั่วไป";
+          counts[name] = (counts[name] || 0) + 1;
+          return counts;
+        }, {});
+        const categories = Object.entries(categoryCounts)
+          .sort(([, first], [, second]) => second - first)
+          .slice(0, 5);
+        const maxCategoryCount = categories[0]?.[1] || 1;
+        document.getElementById("category-insight-list").innerHTML =
+          categories.length
+            ? categories
+                .map(
+                  ([name, count]) => `
+                <div class="category-insight-row">
+                  <div class="d-flex justify-content-between gap-3 mb-1"><strong>${name}</strong><span>${count}</span></div>
+                  <div class="insight-track"><span class="insight-fill category" style="width: ${(count / maxCategoryCount) * 100}%"></span></div>
+                </div>
+              `,
+                )
+                .join("")
+            : '<div class="insight-empty">ยังไม่มีข้อมูลหมวดหมู่</div>';
+      }
+
+      function filterProducts() {
+        const query = document
+          .getElementById("product-search")
+          .value.trim()
+          .toLowerCase();
+        const category = document.getElementById(
+          "product-category-filter",
+        ).value;
+        const productRows = document.querySelectorAll(
+          "#product-list tr.product-row",
+        );
+        let visibleCount = 0;
+        productRows.forEach((row) => {
+          const matchesText = row.dataset.search.toLowerCase().includes(query);
+          const matchesCategory =
+            !category || row.dataset.category === category;
+          const isVisible = matchesText && matchesCategory;
+          row.style.display = isVisible ? "" : "none";
+          if (isVisible) visibleCount += 1;
+        });
+        const emptyRow = document.querySelector(
+          "#product-list tr.inventory-empty-state",
+        );
+        if (emptyRow) {
+          emptyRow.style.display = visibleCount === 0 ? "" : "none";
+          emptyRow.querySelector("strong").textContent =
+            query || category
+              ? "ไม่พบสินค้าที่ตรงกับเงื่อนไข"
+              : "ยังไม่มีสินค้าในคลัง";
+          emptyRow.querySelector("small").textContent =
+            query || category
+              ? "ลองเปลี่ยนคำค้นหาหรือเลือกหมวดหมู่อื่น"
+              : "เพิ่มสินค้าใหม่จากหน้า Purchasing เพื่อเริ่มจัดการสต็อก";
+          emptyRow
+            .querySelector("a")
+            .classList.toggle("d-none", Boolean(query || category));
+        }
+        document.getElementById("product-result-count").textContent =
+          query || category
+            ? `${visibleCount} จาก ${productRows.length} รายการ`
+            : `${visibleCount} รายการ`;
+      }
+
+      document
+        .getElementById("product-search")
+        .addEventListener("input", filterProducts);
+      document
+        .getElementById("product-category-filter")
+        .addEventListener("change", filterProducts);
+
+      function exportProductsCsv() {
+        const headers = [
+          "SKU",
+          "สินค้า",
+          "หมวดหมู่",
+          "ราคาต้นทุน",
+          "ราคาขาย",
+          "คงเหลือ",
+          "จุดสั่งซื้อ",
+          "สถานะ",
+        ];
+        const rows = globalProducts.map((p) => [
+          p.sku,
+          p.product_name,
+          p.category_name || "ทั่วไป",
+          p.cost_price,
+          p.sell_price,
+          p.current_stock,
+          Number(p.reorder_point ?? 10),
+          p.is_active === false ? "ปิดขาย" : "เปิดขาย",
+        ]);
+        const csv = [headers, ...rows]
+          .map((row) =>
+            row
+              .map((value) => `"${String(value).replace(/"/g, '""')}"`)
+              .join(","),
+          )
+          .join("\n");
+        const link = document.createElement("a");
+        link.href = URL.createObjectURL(
+          new Blob(["\ufeff" + csv], { type: "text/csv;charset=utf-8" }),
+        );
+        link.download = `inventory-${new Date().toISOString().slice(0, 10)}.csv`;
+        link.click();
+        URL.revokeObjectURL(link.href);
+      }
+
+      async function toggleProductStatus(id, currentlyActive) {
+        const response = await fetch(`/api/products/${id}/status`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ is_active: !currentlyActive }),
+        });
+        const result = await response.json();
+        if (!response.ok) return appDialog.alert(result.message);
+        loadProducts();
+      }
+
+      async function restockProduct(id) {
+        const product = globalProducts.find((item) => item.product_id === id);
+        if (!product) return;
+        const quantity = await appDialog.prompt(
+          `ระบุจำนวนที่รับเข้า: ${product.product_name}`,
+          "10",
+        );
+        const addStock = Number(quantity);
+        if (!Number.isInteger(addStock) || addStock <= 0) {
+          if (quantity !== null)
+            await appDialog.alert("กรุณาระบุจำนวนเต็มที่มากกว่า 0");
+          return;
+        }
+        const response = await fetch(`/api/products/${id}/restock`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ add_stock: addStock }),
+        });
+        const result = await response.json();
+        if (!response.ok) return appDialog.alert(result.message);
+        await appDialog.alert(result.message, "รับสินค้าเข้าสต็อกสำเร็จ");
+        loadProducts();
+      }
+
+      function loadMovementHistory() {
+        return fetch("/api/stock-movements?limit=12")
+          .then((res) => res.json())
+          .then((movements) => {
+            document.getElementById("movement-list").innerHTML =
+              movements.length
+                ? movements
+                    .map(
+                      (movement) =>
+                        `<tr><td><small>${new Date(movement.created_at).toLocaleString("th-TH")}</small></td><td><strong>${movement.product_name || "ไม่พบสินค้า"}</strong><small class="d-block text-muted">${movement.sku || ""}</small></td><td><span class="movement-badge ${movement.movement_type === "IN" ? "movement-in" : "movement-out"}">${movement.movement_type === "IN" ? "รับเข้า" : "ขายออก"}</span></td><td>${movement.quantity}</td><td>${movement.username || "ระบบ"}</td><td>${movement.note || "-"}</td></tr>`,
+                    )
+                    .join("")
+                : '<tr><td colspan="6" class="text-center text-muted py-4">ยังไม่มีประวัติการเคลื่อนไหว</td></tr>';
+          });
+      }
+
+      function checkLowStock(products) {
+        const lowStockItems = products
+          .map((product) => ({
+            ...product,
+            currentStock: Number(product.current_stock || 0),
+            reorderPoint: Number(product.reorder_point ?? 10),
+          }))
+          .filter((product) => product.is_active !== false)
+          .filter((product) => product.currentStock <= product.reorderPoint)
+          .sort((a, b) => {
+            if (a.currentStock !== b.currentStock)
+              return a.currentStock - b.currentStock;
+            if (a.reorderPoint !== b.reorderPoint)
+              return a.reorderPoint - b.reorderPoint;
+            return (a.product_name || "").localeCompare(b.product_name || "");
+          });
+
+        const reorderMetric = document.getElementById("metric-reorder");
+        const reorderCard = document.getElementById("metric-reorder-card");
+        document.getElementById("metric-low").textContent =
+          lowStockItems.filter((item) => item.currentStock > 0).length;
+        reorderMetric.textContent = lowStockItems.length;
+        if (lowStockItems.length === 0) {
+          reorderCard.classList.add("metric-muted");
+          reorderCard.classList.remove("d-none");
+          reorderCard.title = "ไม่มีสินค้าใกล้ถึงจุดสั่งซื้อในตอนนี้";
+        } else {
+          reorderCard.classList.remove("metric-muted");
+          reorderCard.title =
+            "จำนวนสินค้าที่เหลือเท่ากับหรือต่ำกว่าจุดสั่งซื้อ";
+        }
+        const alertBox = document.getElementById("low-stock-alert");
+        const list = document.getElementById("low-stock-list");
+        const countBadge = document.getElementById("low-stock-count");
+
+        if (lowStockItems.length > 0) {
+          alertBox.classList.remove("d-none");
+          countBadge.textContent = lowStockItems.length + " รายการ";
+          list.innerHTML = lowStockItems
+            .map((p) => {
+              const severity = p.currentStock === 0 ? "critical" : "warning";
+              const severityText =
+                p.currentStock === 0 ? "หมดสต็อก" : "ถึงจุดสั่งซื้อ";
+              return `
+            <li class="reorder-item mb-2 ${severity}">
+              <div>
+                <div class="d-flex align-items-center gap-2 mb-1">
+                  <strong>${p.product_name}</strong>
+                  <span class="reorder-chip ${severity}">${severityText}</span>
+                </div>
+                <div class="stock-sku">${p.sku}</div>
+                <small class="text-muted">เหลือ ${p.currentStock} ชิ้น · จุดสั่งซื้อ ${p.reorderPoint} ชิ้น</small>
+              </div>
+              <button class="btn btn-sm btn-primary reorder-action" onclick="window.location.href='/purchasing.html?product_id=${p.product_id}'">สั่งซื้อ</button>
+            </li>
+          `;
+            })
+            .join("");
+        } else {
+          alertBox.classList.add("d-none");
+          countBadge.textContent = "0 รายการ";
+          list.innerHTML = "";
+        }
+      }
+
+      function loadCategories() {
+        return fetch("/api/categories")
+          .then((res) => {
+            if (!res.ok) throw new Error("โหลดหมวดหมู่ไม่สำเร็จ");
+            return res.json();
+          })
+          .then((categories) => {
+            globalCategories = categories;
+            const categoryFilter = document.getElementById(
+              "product-category-filter",
+            );
+            const selectedCategory = categoryFilter.value;
+            document.getElementById("category-count").textContent =
+              `${categories.length} หมวดหมู่`;
+            categoryFilter.innerHTML =
+              '<option value="">ทุกหมวดหมู่</option>' +
+              categories
+                .map(
+                  (category) =>
+                    `<option value="${category.category_id}">${category.category_name}</option>`,
+                )
+                .join("");
+            if (
+              selectedCategory &&
+              categories.some(
+                (category) =>
+                  String(category.category_id) === String(selectedCategory),
+              )
+            ) {
+              categoryFilter.value = selectedCategory;
+            }
+            filterProducts();
+            document.getElementById("category-list").innerHTML =
+              categories.length
+                ? categories
+                    .map(
+                      (category) => `
+            <div class="col-md-4"><div class="border rounded-3 p-3 d-flex justify-content-between align-items-center">
+              <div><strong>${category.category_name}</strong><small class="d-block text-muted">${category.product_count} สินค้า</small></div>
+              <div><button class="btn btn-sm btn-light" onclick="editCategory(${category.category_id})">แก้ไข</button> <button class="btn btn-sm btn-outline-danger" onclick="deleteCategory(${category.category_id})">ลบ</button></div>
+            </div></div>`,
+                    )
+                    .join("")
+                : '<div class="text-muted">ยังไม่มีหมวดหมู่</div>';
+          })
+          .catch((error) => {
+            document.getElementById("category-count").textContent =
+              "โหลดไม่สำเร็จ";
+            document.getElementById("category-list").innerHTML =
+              `<div class="text-danger">${error.message}</div>`;
+          });
+      }
+
+      document
+        .getElementById("category-form")
+        .addEventListener("submit", async (event) => {
+          event.preventDefault();
+          const id = document.getElementById("edit-category-id").value;
+          const response = await fetch(
+            id ? `/api/categories/${id}` : "/api/categories",
+            {
+              method: id ? "PUT" : "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                category_name: document.getElementById("category-name").value,
+              }),
+            },
+          );
+          const result = await response.json();
+          if (!response.ok) return appDialog.alert(result.message);
+          resetCategoryForm();
+          loadCategories();
+        });
+
+      function editCategory(id) {
+        const category = globalCategories.find(
+          (item) => item.category_id === id,
+        );
+        document.getElementById("edit-category-id").value = id;
+        document.getElementById("category-name").value = category.category_name;
+        document.getElementById("category-submit").textContent =
+          "บันทึกการแก้ไข";
+        document.getElementById("category-cancel").classList.remove("d-none");
+      }
+
+      function resetCategoryForm() {
+        document.getElementById("category-form").reset();
+        document.getElementById("edit-category-id").value = "";
+        document.getElementById("category-submit").textContent =
+          "เพิ่มหมวดหมู่";
+        document.getElementById("category-cancel").classList.add("d-none");
+      }
+
+      async function deleteCategory(id) {
+        if (!(await appDialog.confirm("ยืนยันการลบหมวดหมู่นี้?"))) return;
+        const response = await fetch(`/api/categories/${id}`, {
+          method: "DELETE",
+        });
+        const result = await response.json();
+        if (!response.ok) return appDialog.alert(result.message);
+        loadCategories();
+        loadProducts();
+      }
+
+      async function orderItem(id, name) {
+        const qty = await appDialog.prompt(
+          `ระบุจำนวนที่ต้องการสั่งสำหรับ "${name}":`,
+          "50",
+        );
+        if (qty && parseInt(qty) > 0) {
+          const response = await fetch(`/api/products/${id}/order`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ quantity: parseInt(qty) }),
+          });
+          const data = await response.json();
+          await appDialog.alert(
+            data.message,
+            response.ok ? "สั่งสินค้าแล้ว" : "ไม่สามารถสั่งสินค้าได้",
+          );
+          if (response.ok) loadProducts();
+        }
+      }
+
+      async function deleteProduct(id) {
+        if (!(await appDialog.confirm("ยืนยันการลบสินค้านี้?"))) return;
+        await fetch("/api/products/" + id, { method: "DELETE" });
+        loadProducts();
+      }
+
+      async function openShopSettingsModal() {
+        try {
+          const res = await fetch("/api/settings");
+          if (!res.ok) return appDialog.alert("ไม่สามารถโหลดข้อมูลร้านค้าได้");
+          const settings = await res.json();
+          document.getElementById("setting-shop-name").value = settings.shop_name || "";
+          document.getElementById("setting-tax-id").value = settings.tax_id || "";
+          document.getElementById("setting-address").value = settings.address || "";
+          document.getElementById("setting-phone").value = settings.phone || "";
+          document.getElementById("shop-settings-modal").hidden = false;
+        } catch (err) {
+          appDialog.alert("เกิดข้อผิดพลาดในการเชื่อมต่อระบบ");
+        }
+      }
+
+      function closeShopSettingsModal() {
+        document.getElementById("shop-settings-modal").hidden = true;
+      }
+
+      async function saveShopSettings(event) {
+        event.preventDefault();
+        const shop_name = document.getElementById("setting-shop-name").value.trim();
+        const tax_id = document.getElementById("setting-tax-id").value.trim();
+        const address = document.getElementById("setting-address").value.trim();
+        const phone = document.getElementById("setting-phone").value.trim();
+        if (!shop_name) return appDialog.alert("กรุณาระบุชื่อร้านค้า");
+        const btn = document.getElementById("save-shop-settings-btn");
+        btn.disabled = true;
+        btn.textContent = "กำลังบันทึก...";
+        try {
+          const res = await fetch("/api/settings", {
+            method: "PUT",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ shop_name, tax_id, address, phone }),
+          });
+          const data = await res.json();
+          if (!res.ok) {
+            appDialog.alert(data.message || "บันทึกไม่สำเร็จ");
+          } else {
+            await appDialog.alert(
+              data.message || "บันทึกข้อมูลร้านค้าเรียบร้อยแล้ว",
+              "สำเร็จ",
+            );
+            closeShopSettingsModal();
+            const navBrand = document.querySelector(".navbar-brand");
+            if (navBrand) navBrand.textContent = shop_name;
+            document.title = `${shop_name} | Inventory Management`;
+          }
+        } catch (err) {
+          appDialog.alert("เกิดข้อผิดพลาดในการบันทึกข้อมูล");
+        } finally {
+          btn.disabled = false;
+          btn.textContent = "บันทึกข้อมูล";
+        }
+      }
+    </script>
+
+    <div
+      id="shop-settings-modal"
+      class="receive-modal"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="shop-settings-title"
+      hidden
+    >
+      <div
+        class="receive-modal-backdrop"
+        onclick="closeShopSettingsModal()"
+      ></div>
+      <section
+        class="receive-modal-card"
+        style="max-width: 500px; text-align: left;"
+      >
+        <button
+          class="receive-modal-close"
+          type="button"
+          aria-label="ปิดหน้าต่าง"
+          onclick="closeShopSettingsModal()"
+        >
+          ×
+        </button>
+        <div class="receive-modal-kicker">SHOP PROFILE</div>
+        <h2 id="shop-settings-title" style="margin-bottom: 1.25rem;">
+          ตั้งค่าข้อมูลร้านค้า
+        </h2>
+        <form id="shop-settings-form" onsubmit="saveShopSettings(event)">
+          <div class="mb-3">
+            <label
+              class="form-label fw-semibold text-secondary small"
+              for="setting-shop-name"
+              >ชื่อร้านค้า <span class="text-danger">*</span></label
+            >
+            <input
+              type="text"
+              id="setting-shop-name"
+              class="form-control"
+              placeholder="เช่น Stationery Depot"
+              required
+              maxlength="100"
+            />
+          </div>
+          <div class="mb-3">
+            <label
+              class="form-label fw-semibold text-secondary small"
+              for="setting-tax-id"
+              >เลขประจำตัวผู้เสียภาษี (Tax ID)</label
+            >
+            <input
+              type="text"
+              id="setting-tax-id"
+              class="form-control"
+              placeholder="เช่น 0105560000000"
+              maxlength="20"
+            />
+          </div>
+          <div class="mb-3">
+            <label
+              class="form-label fw-semibold text-secondary small"
+              for="setting-address"
+              >ที่อยู่ร้านค้า</label
+            >
+            <textarea
+              id="setting-address"
+              class="form-control"
+              rows="3"
+              placeholder="ที่อยู่ที่จะแสดงบนหัวใบเสร็จรับเงิน..."
+              maxlength="300"
+            ></textarea>
+          </div>
+          <div class="mb-3">
+            <label
+              class="form-label fw-semibold text-secondary small"
+              for="setting-phone"
+              >เบอร์โทรศัพท์</label
+            >
+            <input
+              type="text"
+              id="setting-phone"
+              class="form-control"
+              placeholder="เช่น 02-123-4567"
+              maxlength="50"
+            />
+          </div>
+          <div class="receive-modal-actions mt-4 d-flex justify-content-end gap-2">
+            <button
+              class="btn btn-light border"
+              type="button"
+              onclick="closeShopSettingsModal()"
+            >
+              ยกเลิก
+            </button>
+            <button
+              id="save-shop-settings-btn"
+              class="btn btn-primary"
+              type="submit"
+            >
+              บันทึกข้อมูล
+            </button>
+          </div>
+        </form>
+      </section>
+    </div>
+  </body>
+</html>

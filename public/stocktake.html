@@ -1,0 +1,1241 @@
+<!doctype html>
+<html lang="th">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Stationery Depot | Stocktake</title>
+    <link
+      rel="icon"
+      href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><rect width=%22100%22 height=%22100%22 rx=%2220%22 fill=%22%23087f8c%22/><path d=%22M25 35L50 20L75 35L50 50L25 35Z M25 35V65L50 80V50 M75 35V65L50 80%22 stroke=%22white%22 stroke-width=%226%22 fill=%22none%22/></svg>"
+    />
+    <link
+      href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="/styles.css" />
+    <script src="/formatters.js"></script>
+    <script src="/dialog.js"></script>
+  </head>
+  <body style="visibility:hidden" class="bg-light">
+    <nav class="navbar navbar-dark mb-4">
+      <div class="container">
+        <a href="/index.html" class="navbar-brand text-decoration-none d-flex align-items-center gap-2">
+          <span class="brand-dot"></span>
+          <span class="shop-name-text">Stationery Depot</span>
+          <span style="color: #e2e8f0; font-size: 0.85em; font-weight: 500;" class="ms-1">| Stocktake</span>
+        </a>
+        <div class="navbar-actions text-white d-flex flex-wrap gap-2">
+          <a href="/index.html" class="nav-link-btn">Inventory</a>
+          <a href="/purchasing.html" class="nav-link-btn">Purchasing</a>
+          <a href="/receiving.html" class="nav-link-btn"
+            >Receiving
+            <span id="pending-receiving-badge" class="nav-count-badge d-none"></span
+          ></a>
+          <a href="/pos.html" class="nav-link-btn">Point of Sale</a>
+          <a href="/sales.html" class="nav-link-btn">Sales Reports</a>
+          <a href="/users.html" id="users-nav-link" class="nav-link-btn"
+            >Staff Management</a
+          >
+        </div>
+        <div class="navbar-account text-white d-flex align-items-center gap-2">
+          <span>User: <strong id="user-display">loading...</strong></span>
+          <button onclick="logout()" class="btn btn-outline-light btn-sm">
+            Sign out
+          </button>
+        </div>
+      </div>
+    </nav>
+
+    <main class="container page-enter stocktake-page">
+      <section class="report-hero mb-4">
+        <div>
+          <div class="text-uppercase small opacity-75">Inventory control</div>
+          <h1>ตรวจนับสต็อก</h1>
+          <p class="mb-0">เปรียบเทียบยอดในระบบกับสินค้าที่นับได้จริง</p>
+        </div>
+        <div class="report-icon">✓</div>
+      </section>
+
+      <section class="card stocktake-guide mb-4">
+        <div class="card-body d-flex align-items-start gap-3">
+          <div class="stocktake-guide-icon">i</div>
+          <div>
+            <strong>ก่อนส่งผลตรวจนับ</strong>
+            <p class="mb-0 text-muted">
+              ส่งยอดที่นับได้ให้ Inventory หรือ Manager ตรวจสอบก่อน
+              ระบบจะปรับยอดและล็อต FIFO หลังได้รับอนุมัติเท่านั้น
+            </p>
+          </div>
+          <button
+            class="btn btn-light border ms-auto"
+            type="button"
+            onclick="loadStocktakeSession()"
+          >
+            รีเฟรช
+          </button>
+        </div>
+      </section>
+
+      <div
+        id="stocktake-notifications"
+        class="alert alert-info d-none mb-4"
+        aria-live="polite"
+      ></div>
+
+      <section
+        id="stocktake-approval-section"
+        class="card border-0 shadow-sm mb-4"
+        hidden
+      >
+        <div
+          class="card-header bg-white d-flex justify-content-between align-items-center py-3"
+        >
+          <div>
+            <h2 class="h5 mb-1">รอบตรวจนับที่รออนุมัติ</h2>
+            <small class="text-muted" id="stocktake-approval-status"
+              >กำลังโหลด...</small
+            >
+          </div>
+          <button
+            class="btn btn-light border"
+            type="button"
+            onclick="loadApprovalSessions()"
+          >
+            รีเฟรช
+          </button>
+        </div>
+        <div class="table-responsive">
+          <table class="table align-middle mb-0">
+            <thead class="table-light">
+              <tr>
+                <th>รอบตรวจนับ</th>
+                <th>รายการ / ส่วนต่าง</th>
+                <th>ผู้ส่ง</th>
+                <th>เวลา</th>
+                <th class="text-end">จัดการ</th>
+              </tr>
+            </thead>
+            <tbody id="stocktake-approval-list"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <section
+        id="legacy-stocktake-approval-section"
+        class="card border-0 shadow-sm mb-4"
+        hidden
+      >
+        <div class="card-header bg-white py-3">
+          <h2 class="h6 mb-0">คำขอตรวจนับรายสินค้าเดิมที่ยังรออนุมัติ</h2>
+        </div>
+        <div class="table-responsive">
+          <table class="table align-middle mb-0">
+            <tbody id="legacy-stocktake-approval-list"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <section
+        id="new-stocktake-session"
+        class="card border-0 shadow-sm mb-4"
+        hidden
+      >
+        <div
+          class="card-body d-flex justify-content-between align-items-end gap-3 flex-wrap"
+        >
+          <div class="stocktake-session-name">
+            <label class="form-label" for="stocktake-session-title"
+              >ชื่อรอบตรวจนับ</label
+            >
+            <input
+              id="stocktake-session-title"
+              class="form-control"
+              maxlength="120"
+            />
+          </div>
+          <button
+            id="start-stocktake-button"
+            class="btn btn-primary stocktake-session-start"
+            type="button"
+            onclick="startStocktakeSession()"
+          >
+            เริ่มรอบตรวจนับสินค้าทั้งหมด
+          </button>
+        </div>
+        <div class="card-footer bg-white text-muted small">
+          ระบบจะบันทึกรายการสินค้าและยอดอ้างอิง ณ เวลาเริ่มรอบ
+          ยอดระบบจะไม่แสดงแก่ผู้กรอกผลนับ
+        </div>
+      </section>
+
+      <section
+        id="active-stocktake-session"
+        class="card border-0 shadow-sm mb-5"
+        hidden
+      >
+        <div
+          class="card-header bg-white d-flex justify-content-between align-items-center gap-3 flex-wrap py-3"
+        >
+          <div>
+            <h2 class="h5 mb-1" id="active-session-title">รอบตรวจนับ</h2>
+            <small class="text-muted" id="stocktake-status"
+              >กำลังโหลดข้อมูล...</small
+            >
+          </div>
+          <input
+            id="stocktake-search"
+            class="form-control stocktake-search"
+            type="search"
+            placeholder="ค้นหา SKU หรือชื่อสินค้า"
+          />
+        </div>
+        <div class="table-responsive">
+          <table class="table align-middle mb-0 stocktake-table">
+            <thead class="table-light">
+              <tr>
+                <th>สินค้า</th>
+                <th style="width: 180px">ยอดที่นับได้</th>
+                <th style="min-width: 220px">หมายเหตุเมื่อมีส่วนต่าง</th>
+                <th>สถานะ</th>
+              </tr>
+            </thead>
+            <tbody id="stocktake-list"></tbody>
+          </table>
+        </div>
+        <div class="card-footer stocktake-action-bar">
+          <div class="stocktake-progress-summary">
+            <div
+              class="d-flex justify-content-between align-items-center gap-2"
+            >
+              <strong id="stocktake-progress-label">นับแล้ว 0/0 รายการ</strong>
+              <small id="stocktake-save-state" class="text-muted" role="status"
+                >ยังไม่มีรายการแก้ไข</small
+              >
+            </div>
+            <progress
+              id="stocktake-progress-bar"
+              class="stocktake-progress"
+              max="1"
+              value="0"
+            >
+              0%
+            </progress>
+          </div>
+          <div class="stocktake-action-buttons">
+            <div class="d-flex gap-2">
+              <button
+                id="save-stocktake-draft"
+                class="btn btn-light border"
+                type="button"
+                onclick="saveStocktakeDraft()"
+              >
+                บันทึกร่าง
+              </button>
+              <button
+                id="cancel-stocktake-session"
+                class="btn btn-outline-danger"
+                type="button"
+                onclick="cancelStocktakeSession()"
+              >
+                ยกเลิกรอบ
+              </button>
+            </div>
+            <button
+              id="submit-stocktake-session"
+              class="btn btn-primary"
+              type="button"
+              onclick="submitStocktakeSession()"
+            >
+              ส่งผลตรวจนับทั้งรอบ
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <section
+        id="stocktake-history-section"
+        class="card border-0 shadow-sm mb-5"
+      >
+        <div
+          class="card-header bg-white d-flex justify-content-between align-items-center gap-3 flex-wrap py-3"
+        >
+          <div>
+            <h2 class="h5 mb-1">ประวัติการตรวจนับ</h2>
+            <small class="text-muted" id="stocktake-history-status"
+              >กำลังโหลดประวัติ...</small
+            >
+          </div>
+          <button
+            class="btn btn-light border"
+            type="button"
+            onclick="loadStocktakeHistory()"
+          >
+            รีเฟรช
+          </button>
+        </div>
+        <div class="table-responsive">
+          <table class="table align-middle mb-0">
+            <thead class="table-light">
+              <tr>
+                <th>รอบตรวจนับ</th>
+                <th>สถานะ</th>
+                <th>รายการ / ส่วนต่าง</th>
+                <th>ผู้ส่ง</th>
+                <th>ผู้อนุมัติ</th>
+                <th>วันที่ดำเนินการ</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody id="stocktake-history-list"></tbody>
+          </table>
+        </div>
+      </section>
+    </main>
+
+    <dialog
+      id="stocktake-history-dialog"
+      class="stocktake-history-dialog"
+      aria-labelledby="stocktake-history-dialog-title"
+    >
+      <div class="stocktake-history-dialog-content">
+        <header class="stocktake-history-dialog-header">
+          <div>
+            <small
+              id="stocktake-history-dialog-status"
+              class="text-muted"
+            ></small>
+            <h2 id="stocktake-history-dialog-title" class="h5 mb-0"></h2>
+          </div>
+          <button
+            class="btn btn-light border"
+            type="button"
+            aria-label="ปิดรายละเอียดประวัติ"
+            onclick="closeStocktakeHistoryDetails()"
+          >
+            ปิด
+          </button>
+        </header>
+        <div class="stocktake-history-dialog-body">
+          <p
+            id="stocktake-history-dialog-summary"
+            class="small text-muted mt-3"
+          ></p>
+          <div class="table-responsive">
+            <table class="table table-sm align-middle mb-0">
+              <thead class="table-light">
+                <tr>
+                  <th>สินค้า</th>
+                  <th>ยอดระบบ</th>
+                  <th>ยอดล็อต</th>
+                  <th>ยอดนับ</th>
+                  <th>ส่วนต่าง</th>
+                  <th>หมายเหตุ</th>
+                </tr>
+              </thead>
+              <tbody id="stocktake-history-dialog-items"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </dialog>
+
+    <div
+      id="toast-region"
+      class="toast-region"
+      aria-live="polite"
+      aria-atomic="true"
+    ></div>
+
+    <script>
+      let sessionInfo = null;
+      let sessionItems = [];
+      let canApproveStocktake = false;
+      let currentUserId = null;
+      let ownsSession = false;
+      let lastSessionSignature;
+      let draftSaveTimer = null;
+      let draftSavePromise = null;
+
+      async function checkAuth() {
+        const response = await fetch("/api/me", { cache: "no-store" });
+        const data = await response.json();
+        if (!data.loggedIn) return (window.location.replace("/login.html"));
+        if (
+          !data.permissions?.can_submit_stocktake &&
+          !data.permissions?.can_manage_inventory
+        )
+          return (window.location.replace("/pos.html"));
+        document.body.style.visibility = "visible";
+        fetch('/api/settings', { cache: 'no-store' })
+          .then((r) => r.json())
+          .then((s) => {
+            if (s.shop_name) {
+              const b = document.querySelector('.shop-name-text');
+              if (b) b.textContent = s.shop_name;
+              document.title = `${s.shop_name} | Stocktake`;
+            }
+          })
+          .catch(() => {});
+        canApproveStocktake = Boolean(data.permissions?.can_manage_inventory);
+        currentUserId = Number(data.user.id);
+        document.getElementById("user-display").textContent =
+          `${data.user.username} (${data.user.role})`;
+        document.getElementById("stocktake-approval-section").hidden =
+          !canApproveStocktake;
+        if (!data.permissions?.can_manage_inventory)
+          document.querySelector('a[href="/index.html"]').hidden = true;
+        if (!data.permissions?.can_manage_purchasing) {
+          document.querySelector('a[href="/purchasing.html"]').hidden = true;
+          document.querySelector('a[href="/receiving.html"]').hidden = true;
+        }
+        if (!data.permissions?.can_use_pos)
+          document.querySelector('a[href="/pos.html"]').hidden = true;
+        if (!data.permissions?.can_view_sales)
+          document.querySelector('a[href="/sales.html"]').hidden = true;
+        if (!data.permissions?.can_manage_users)
+          document.getElementById("users-nav-link").hidden = true;
+        const now = new Date();
+        document.getElementById("stocktake-session-title").value =
+          `ตรวจนับประจำเดือน ${now.toLocaleDateString("th-TH", { month: "long", year: "numeric" })}`;
+        await Promise.all([
+          loadStocktakeSession(),
+          loadStocktakeNotifications(),
+          loadStocktakeHistory(),
+        ]);
+        if (canApproveStocktake) {
+          await Promise.all([loadApprovalSessions(), loadLegacyRequests()]);
+          window.setInterval(loadApprovalSessions, 30000);
+          window.setInterval(loadLegacyRequests, 30000);
+        }
+        window.setInterval(loadStocktakeSession, 30000);
+        window.setInterval(loadStocktakeNotifications, 30000);
+        loadPendingReceivingBadge();
+        window.setInterval(loadPendingReceivingBadge, 30000);
+      }
+
+      function loadPendingReceivingBadge() {
+        return fetch("/api/purchase-orders?status=pending", {
+          cache: "no-store",
+        })
+          .then((res) => (res.ok ? res.json() : []))
+          .then((orders) => {
+            const badge = document.getElementById("pending-receiving-badge");
+            if (!badge) return;
+            badge.textContent = orders.length;
+            badge.classList.toggle("d-none", orders.length === 0);
+          });
+      }
+
+      async function loadStocktakeSession() {
+        const response = await fetch("/api/stocktake-session", {
+          cache: "no-store",
+        });
+        const result = await response.json();
+        if (!response.ok)
+          return showToast(
+            result.message || "โหลดรอบตรวจนับไม่สำเร็จ",
+            "error",
+          );
+        const nextItems = result.items || [];
+        const nextSignature = stocktakeSessionSignature(
+          result.session,
+          nextItems,
+        );
+        if (nextSignature === lastSessionSignature) return;
+        lastSessionSignature = nextSignature;
+        const dirtyItems = new Map(
+          sessionItems
+            .filter((item) => item.dirty)
+            .map((item) => [Number(item.item_id), item]),
+        );
+        sessionInfo = result.session;
+        sessionItems = nextItems.map((item) => {
+          const local = dirtyItems.get(Number(item.item_id));
+          if (
+            local &&
+            ["draft", "needs_recount"].includes(sessionInfo?.status) &&
+            !item.recount_reason
+          ) {
+            return {
+              ...item,
+              counted_stock: local.counted_stock,
+              note: local.note,
+              dirty: true,
+            };
+          }
+          return item;
+        });
+        document.getElementById("new-stocktake-session").hidden =
+          Boolean(sessionInfo);
+        document.getElementById("active-stocktake-session").hidden =
+          !sessionInfo;
+        if (!sessionInfo) return;
+        document.getElementById("active-session-title").textContent =
+          sessionInfo.title;
+        ownsSession = Number(sessionInfo.created_by) === currentUserId;
+        const readOnly = sessionInfo.status === "submitted" || !ownsSession;
+        for (const id of [
+          "save-stocktake-draft",
+          "cancel-stocktake-session",
+          "submit-stocktake-session",
+        ]) {
+          document.getElementById(id).hidden = readOnly;
+        }
+        updateStocktakeSaveState(
+          readOnly
+            ? sessionInfo.status === "submitted"
+              ? "ส่งรอบแล้ว"
+              : "ดูรอบอย่างเดียว"
+            : hasUnsavedStocktakeChanges()
+              ? "ยังมีรายการรอบันทึก"
+              : "ฉบับร่างบันทึกแล้ว",
+          hasUnsavedStocktakeChanges() ? "warning" : "muted",
+        );
+        if (!ownsSession && sessionInfo.status !== "submitted") {
+          document.getElementById("stocktake-status").textContent =
+            "ดูรอบตรวจนับของผู้ใช้อื่นได้ แต่แก้ไขหรือส่งผลแทนไม่ได้";
+        }
+        renderSessionItems();
+      }
+
+      function stocktakeSessionSignature(session, items) {
+        if (!session) return "no-active-session";
+        return JSON.stringify([
+          session.session_id,
+          session.status,
+          session.decision_note,
+          items.map((item) => [
+            item.item_id,
+            item.counted_stock,
+            item.note,
+            item.recount_reason,
+            item.is_required,
+          ]),
+        ]);
+      }
+
+      async function startStocktakeSession() {
+        const button = document.getElementById("start-stocktake-button");
+        button.disabled = true;
+        try {
+          const response = await fetch("/api/stocktake-sessions", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              title: document.getElementById("stocktake-session-title").value,
+            }),
+          });
+          const result = await response.json();
+          if (!response.ok)
+            return showToast(
+              result.message || "เริ่มรอบตรวจนับไม่สำเร็จ",
+              "error",
+            );
+          showToast(
+            `${result.message} · ${result.product_count} รายการ`,
+            "success",
+          );
+          await loadStocktakeSession();
+        } finally {
+          button.disabled = false;
+        }
+      }
+
+      async function loadStocktakeNotifications() {
+        const panel = document.getElementById("stocktake-notifications");
+        const response = await fetch("/api/my-stocktake-notifications", {
+          cache: "no-store",
+        });
+        if (!response.ok) return;
+        const notifications = await response.json();
+        panel.replaceChildren();
+        panel.classList.toggle("d-none", notifications.length === 0);
+        for (const notification of notifications) {
+          const row = document.createElement("div");
+          row.className =
+            "d-flex justify-content-between align-items-center gap-3 flex-wrap py-1";
+          const message = document.createElement("span");
+          message.textContent =
+            notification.status === "approved"
+              ? `รอบ ${notification.title} ได้รับอนุมัติแล้ว (${notification.product_count} รายการ)`
+              : `รอบ ${notification.title} ไม่ได้รับอนุมัติ: ${notification.decision_note || "ไม่ระบุเหตุผล"}`;
+          const acknowledge = document.createElement("button");
+          acknowledge.type = "button";
+          acknowledge.className = "btn btn-sm btn-outline-dark";
+          acknowledge.textContent = "รับทราบ";
+          acknowledge.addEventListener("click", () =>
+            fetch(
+              `/api/my-stocktake-notifications/${notification.session_id}/read`,
+              { method: "POST" },
+            ).then(() =>
+              Promise.all([
+                loadStocktakeNotifications(),
+                loadStocktakeHistory(),
+              ]),
+            ),
+          );
+          row.append(message, acknowledge);
+          panel.append(row);
+        }
+      }
+
+      async function loadStocktakeHistory() {
+        const response = await fetch("/api/stocktake-session-history", {
+          cache: "no-store",
+        });
+        const sessions = await response.json();
+        const status = document.getElementById("stocktake-history-status");
+        const list = document.getElementById("stocktake-history-list");
+        if (!response.ok) {
+          status.textContent = sessions.message || "โหลดประวัติไม่สำเร็จ";
+          return;
+        }
+        status.textContent = `${sessions.length} รอบล่าสุด`;
+        list.replaceChildren();
+        for (const session of sessions) {
+          const row = document.createElement("tr");
+          const statusLabels = {
+            approved: "อนุมัติแล้ว",
+            rejected: "ไม่อนุมัติ",
+            cancelled: "ยกเลิก",
+          };
+          const statusClasses = {
+            approved: "text-bg-success",
+            rejected: "text-bg-danger",
+            cancelled: "text-bg-secondary",
+          };
+          const completedAt = session.decided_at || session.created_at;
+          const values = [
+            session.title,
+            statusLabels[session.status] || session.status,
+            `${session.product_count} รายการ · ต่าง ${session.variance_count}`,
+            session.submitted_by || session.created_by || "-",
+            session.decided_by || "-",
+            new Date(completedAt).toLocaleString("th-TH"),
+          ];
+          for (const [index, value] of values.entries()) {
+            const cell = document.createElement("td");
+            if (index === 1) {
+              const badge = document.createElement("span");
+              badge.className = `badge ${statusClasses[session.status] || "text-bg-secondary"}`;
+              badge.textContent = value;
+              cell.append(badge);
+            } else {
+              cell.textContent = value;
+            }
+            row.append(cell);
+          }
+          const actionCell = document.createElement("td");
+          actionCell.className = "text-end";
+          const detailsButton = document.createElement("button");
+          detailsButton.type = "button";
+          detailsButton.className = "btn btn-sm btn-light border text-nowrap";
+          detailsButton.textContent = "ดูรายละเอียด";
+          detailsButton.addEventListener("click", () =>
+            showStocktakeHistoryDetails(session.session_id),
+          );
+          actionCell.append(detailsButton);
+          row.append(actionCell);
+          list.append(row);
+        }
+        if (!sessions.length) {
+          const row = document.createElement("tr");
+          const empty = document.createElement("td");
+          empty.colSpan = 7;
+          empty.className = "text-center text-muted py-4";
+          empty.textContent = "ยังไม่มีรอบตรวจนับที่เสร็จสิ้น";
+          row.append(empty);
+          list.append(row);
+        }
+      }
+
+      async function showStocktakeHistoryDetails(sessionId) {
+        const response = await fetch(
+          `/api/stocktake-session-history/${sessionId}`,
+          {
+            cache: "no-store",
+          },
+        );
+        const result = await response.json();
+        if (!response.ok) {
+          return showToast(
+            result.message || "โหลดรายละเอียดไม่สำเร็จ",
+            "error",
+          );
+        }
+        const dialog = document.getElementById("stocktake-history-dialog");
+        const session = result.session;
+        const statusLabels = {
+          approved: "อนุมัติแล้ว",
+          rejected: "ไม่อนุมัติ",
+          cancelled: "ยกเลิก",
+        };
+        document.getElementById("stocktake-history-dialog-title").textContent =
+          session.title;
+        document.getElementById("stocktake-history-dialog-status").textContent =
+          `${statusLabels[session.status] || session.status} · ${new Date(session.decided_at || session.created_at).toLocaleString("th-TH")}`;
+        document.getElementById(
+          "stocktake-history-dialog-summary",
+        ).textContent =
+          `ผู้สร้างรอบ ${session.created_by || "-"} · ผู้ส่ง ${session.submitted_by || "-"} · ผู้อนุมัติ ${session.decided_by || "-"}${session.decision_note ? ` · หมายเหตุ: ${session.decision_note}` : ""}`;
+        const body = document.getElementById("stocktake-history-dialog-items");
+        body.replaceChildren();
+        for (const item of result.items) {
+          const itemRow = document.createElement("tr");
+          const delta =
+            item.difference === null ? null : Number(item.difference);
+          const detailValues = [
+            `${item.product_name} · ${item.sku}${item.is_required ? "" : " · ไม่ต้องนับแล้ว"}`,
+            `${item.previous_stock} ชิ้น`,
+            `${item.lot_stock} ชิ้น`,
+            item.counted_stock === null ? "-" : `${item.counted_stock} ชิ้น`,
+            delta === null ? "-" : `${delta > 0 ? "+" : ""}${delta} ชิ้น`,
+            item.note || item.recount_reason || "-",
+          ];
+          for (const value of detailValues) {
+            const cell = document.createElement("td");
+            cell.textContent = value;
+            itemRow.append(cell);
+          }
+          body.append(itemRow);
+        }
+        if (!result.items.length) {
+          const row = document.createElement("tr");
+          const empty = document.createElement("td");
+          empty.colSpan = 6;
+          empty.className = "text-center text-muted py-4";
+          empty.textContent = "รอบนี้ไม่มีรายการสินค้า";
+          row.append(empty);
+          body.append(row);
+        }
+        dialog.showModal();
+      }
+
+      function closeStocktakeHistoryDetails() {
+        document.getElementById("stocktake-history-dialog").close();
+      }
+
+      function renderSessionItems() {
+        const query = document
+          .getElementById("stocktake-search")
+          .value.trim()
+          .toLowerCase();
+        const visibleItems = sessionItems.filter((item) =>
+          `${item.sku} ${item.product_name}`.toLowerCase().includes(query),
+        );
+        const list = document.getElementById("stocktake-list");
+        list.replaceChildren();
+        for (const item of visibleItems) {
+          const row = document.createElement("tr");
+          row.dataset.itemId = item.item_id;
+          const productCell = document.createElement("td");
+          const name = document.createElement("strong");
+          name.textContent = item.product_name;
+          const sku = document.createElement("small");
+          sku.className = "d-block text-muted";
+          sku.textContent = item.sku;
+          productCell.append(name, sku);
+          const countCell = document.createElement("td");
+          const countInput = document.createElement("input");
+          countInput.type = "number";
+          countInput.min = "0";
+          countInput.step = "1";
+          countInput.className = "form-control form-control-sm";
+          countInput.placeholder = "นับจริง";
+          countInput.value = item.counted_stock ?? "";
+          countInput.disabled =
+            sessionInfo.status === "submitted" ||
+            !ownsSession ||
+            !item.is_required;
+          countInput.addEventListener("input", () => {
+            item.counted_stock =
+              countInput.value === "" ? null : Number(countInput.value);
+            item.dirty = true;
+            updateLineSaveStatus(row, item);
+            updateSessionProgress();
+            scheduleStocktakeDraftSave();
+          });
+          countCell.append(countInput);
+          const noteCell = document.createElement("td");
+          const noteInput = document.createElement("input");
+          noteInput.type = "text";
+          noteInput.maxLength = 200;
+          noteInput.className = "form-control form-control-sm";
+          noteInput.placeholder = "หมายเหตุเพิ่มเติม (ถ้ามี)";
+          noteInput.value = item.note || "";
+          noteInput.disabled =
+            sessionInfo.status === "submitted" ||
+            !ownsSession ||
+            !item.is_required;
+          noteInput.addEventListener("input", () => {
+            item.note = noteInput.value;
+            item.dirty = true;
+            updateLineSaveStatus(row, item);
+            scheduleStocktakeDraftSave();
+          });
+          noteCell.append(noteInput);
+          const statusCell = document.createElement("td");
+          statusCell.className = "stocktake-line-status";
+          if (!item.is_required) {
+            statusCell.textContent =
+              item.recount_reason || "ไม่ต้องนับรายการนี้แล้ว";
+            statusCell.className = "text-muted";
+          } else if (item.recount_reason) {
+            statusCell.textContent = item.recount_reason;
+            statusCell.className = "text-danger small";
+          } else {
+            statusCell.textContent =
+              item.counted_stock === null ? "ยังไม่นับ" : "บันทึกแล้ว";
+            statusCell.className =
+              item.counted_stock === null ? "text-muted" : "text-success";
+          }
+          row.append(productCell, countCell, noteCell, statusCell);
+          list.append(row);
+        }
+        updateSessionProgress();
+      }
+
+      function updateLineSaveStatus(row, item) {
+        const statusCell = row.querySelector(".stocktake-line-status");
+        if (!item.is_required) return;
+        if (item.dirty) {
+          statusCell.textContent = "ยังไม่บันทึก";
+          statusCell.className = "stocktake-line-status text-warning";
+        } else if (item.recount_reason) {
+          statusCell.textContent = item.recount_reason;
+          statusCell.className = "stocktake-line-status text-danger small";
+        } else {
+          statusCell.textContent =
+            item.counted_stock === null ? "ยังไม่นับ" : "บันทึกแล้ว";
+          statusCell.className =
+            item.counted_stock === null
+              ? "stocktake-line-status text-muted"
+              : "stocktake-line-status text-success";
+        }
+      }
+
+      function updateSessionProgress() {
+        if (!sessionInfo) return;
+        const required = sessionItems.filter((item) => item.is_required);
+        const counted = required.filter(
+          (item) => item.counted_stock !== null && item.counted_stock !== "",
+        ).length;
+        const statusText =
+          {
+            draft: "ฉบับร่าง",
+            needs_recount: "มีรายการที่ต้องนับใหม่",
+            submitted: "ส่งแล้ว · รอ Inventory หรือ Manager อนุมัติ",
+          }[sessionInfo.status] || sessionInfo.status;
+        document.getElementById("stocktake-status").textContent =
+          `${statusText} · นับแล้ว ${counted}/${required.length} รายการ${ownsSession ? "" : " · ดูอย่างเดียว"}`;
+        document.getElementById("stocktake-progress-label").textContent =
+          `นับแล้ว ${counted}/${required.length} รายการ`;
+        const progressBar = document.getElementById("stocktake-progress-bar");
+        progressBar.max = Math.max(required.length, 1);
+        progressBar.value = counted;
+        progressBar.textContent = `${counted}/${required.length}`;
+        document.getElementById("submit-stocktake-session").disabled =
+          sessionInfo.status === "submitted" || counted !== required.length;
+      }
+
+      function updateStocktakeSaveState(message, type = "muted") {
+        const state = document.getElementById("stocktake-save-state");
+        state.textContent = message;
+        state.className =
+          type === "success"
+            ? "text-success"
+            : type === "warning"
+              ? "text-warning"
+              : type === "error"
+                ? "text-danger"
+                : "text-muted";
+      }
+
+      function scheduleStocktakeDraftSave() {
+        if (!sessionInfo || !ownsSession || sessionInfo.status === "submitted")
+          return;
+        if (draftSaveTimer) window.clearTimeout(draftSaveTimer);
+        updateStocktakeSaveState("ยังไม่บันทึก · กำลังรอบันทึกอัตโนมัติ");
+        draftSaveTimer = window.setTimeout(() => {
+          draftSaveTimer = null;
+          saveStocktakeDraft({ silent: true });
+        }, 900);
+      }
+
+      function hasUnsavedStocktakeChanges() {
+        return sessionItems.some((item) => item.is_required && item.dirty);
+      }
+
+      async function saveStocktakeDraft({ silent = false } = {}) {
+        if (!sessionInfo) return false;
+        if (draftSaveTimer) {
+          window.clearTimeout(draftSaveTimer);
+          draftSaveTimer = null;
+        }
+        if (draftSavePromise) {
+          const previousSaveSucceeded = await draftSavePromise;
+          if (!previousSaveSucceeded) return false;
+          if (hasUnsavedStocktakeChanges())
+            return saveStocktakeDraft({ silent });
+          return true;
+        }
+        const dirtyItems = sessionItems.filter(
+          (item) => item.is_required && item.dirty,
+        );
+        if (!dirtyItems.length) {
+          if (!silent) showToast("ไม่มีรายการใหม่ให้บันทึก", "success");
+          return true;
+        }
+        const items = dirtyItems.map((item) => ({
+          item_id: item.item_id,
+          counted_stock: item.counted_stock,
+          note: item.note || "",
+        }));
+        const saveRequest = (async () => {
+          updateStocktakeSaveState("กำลังบันทึก...");
+          const response = await fetch(
+            `/api/stocktake-sessions/${sessionInfo.session_id}/items`,
+            {
+              method: "PUT",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ items }),
+            },
+          );
+          return { ok: response.ok, result: await response.json() };
+        })();
+        draftSavePromise = saveRequest.then(
+          (result) => result.ok,
+          () => false,
+        );
+        let result;
+        try {
+          result = await saveRequest;
+        } catch (error) {
+          draftSavePromise = null;
+          updateStocktakeSaveState("บันทึกไม่สำเร็จ", "error");
+          if (!silent)
+            showToast("เชื่อมต่อระบบไม่สำเร็จ บันทึกร่างไม่สำเร็จ", "error");
+          return false;
+        }
+        draftSavePromise = null;
+        if (!result.ok) {
+          updateStocktakeSaveState("บันทึกไม่สำเร็จ", "error");
+          if (!silent)
+            showToast(result.result.message || "บันทึกร่างไม่สำเร็จ", "error");
+          return false;
+        }
+        const savedById = new Map(
+          items.map((item) => [Number(item.item_id), item]),
+        );
+        for (const item of dirtyItems) {
+          const saved = savedById.get(Number(item.item_id));
+          const currentCount =
+            item.counted_stock === null ? null : Number(item.counted_stock);
+          const savedCount =
+            saved.counted_stock === null ? null : Number(saved.counted_stock);
+          if (currentCount === savedCount && item.note === saved.note) {
+            item.dirty = false;
+            if (item.counted_stock !== null) item.recount_reason = null;
+            const row = document.querySelector(
+              `tr[data-item-id="${item.item_id}"]`,
+            );
+            if (row) updateLineSaveStatus(row, item);
+          }
+        }
+        if (!hasUnsavedStocktakeChanges()) {
+          lastSessionSignature = stocktakeSessionSignature(
+            sessionInfo,
+            sessionItems,
+          );
+          updateStocktakeSaveState(
+            `บันทึกแล้ว ${new Date().toLocaleTimeString("th-TH", { hour: "2-digit", minute: "2-digit" })}`,
+            "success",
+          );
+        } else {
+          updateStocktakeSaveState("มีรายการแก้ไขใหม่ · กำลังบันทึก");
+          scheduleStocktakeDraftSave();
+        }
+        if (!silent) showToast(result.result.message, "success");
+        return true;
+      }
+
+      async function submitStocktakeSession() {
+        if (!(await saveStocktakeDraft({ silent: true }))) return;
+        if (hasUnsavedStocktakeChanges()) {
+          return showToast(
+            "ยังมีรายการที่บันทึกไม่สำเร็จ กรุณาลองบันทึกร่างอีกครั้ง",
+            "error",
+          );
+        }
+        if (
+          !(await appDialog.confirm(
+            "ยืนยันส่งผลตรวจนับสินค้าทั้งรอบให้ Inventory หรือ Manager ตรวจสอบ?",
+          ))
+        )
+          return;
+        const response = await fetch(
+          `/api/stocktake-sessions/${sessionInfo.session_id}/submit`,
+          { method: "POST" },
+        );
+        const result = await response.json();
+        if (!response.ok)
+          return showToast(result.message || "ส่งผลตรวจนับไม่สำเร็จ", "error");
+        showToast(result.message, "success");
+        await loadStocktakeSession();
+      }
+
+      async function cancelStocktakeSession() {
+        if (!(await appDialog.confirm("ยกเลิกรอบตรวจนับนี้?"))) return;
+        if (draftSaveTimer) {
+          window.clearTimeout(draftSaveTimer);
+          draftSaveTimer = null;
+        }
+        if (draftSavePromise) await draftSavePromise;
+        const response = await fetch(
+          `/api/stocktake-sessions/${sessionInfo.session_id}/cancel`,
+          { method: "POST" },
+        );
+        const result = await response.json();
+        if (!response.ok)
+          return showToast(result.message || "ยกเลิกรอบไม่สำเร็จ", "error");
+        if (draftSaveTimer) window.clearTimeout(draftSaveTimer);
+        draftSaveTimer = null;
+        sessionItems.forEach((item) => {
+          item.dirty = false;
+        });
+        lastSessionSignature = undefined;
+        showToast(result.message, "success");
+        await loadStocktakeSession();
+      }
+
+      async function loadApprovalSessions() {
+        const response = await fetch("/api/stocktake-approval-sessions", {
+          cache: "no-store",
+        });
+        const sessions = await response.json();
+        if (!response.ok) return;
+        document.getElementById("stocktake-approval-status").textContent =
+          `${sessions.length} รอบที่รออนุมัติ`;
+        const list = document.getElementById("stocktake-approval-list");
+        list.replaceChildren();
+        for (const session of sessions) {
+          const row = document.createElement("tr");
+          for (const text of [
+            session.title,
+            `${session.product_count} รายการ · มีส่วนต่าง ${session.variance_count}`,
+            session.submitted_by,
+            new Date(session.submitted_at).toLocaleString("th-TH"),
+          ]) {
+            const cell = document.createElement("td");
+            cell.textContent = text;
+            row.append(cell);
+          }
+          const actions = document.createElement("td");
+          actions.className = "text-end text-nowrap";
+          const approve = document.createElement("button");
+          approve.type = "button";
+          approve.className = "btn btn-sm btn-success me-1";
+          approve.textContent = "อนุมัติทั้งรอบ";
+          approve.addEventListener("click", () =>
+            decideSession(session.session_id, "approve"),
+          );
+          const reject = document.createElement("button");
+          reject.type = "button";
+          reject.className = "btn btn-sm btn-outline-danger";
+          reject.textContent = "ไม่อนุมัติ";
+          reject.addEventListener("click", () =>
+            decideSession(session.session_id, "reject"),
+          );
+          actions.append(approve, reject);
+          row.append(actions);
+          list.append(row);
+          const detailsRow = document.createElement("tr");
+          const detailsCell = document.createElement("td");
+          detailsCell.colSpan = 5;
+          detailsCell.className = "p-0";
+          const details = document.createElement("details");
+          details.className = "p-3 border-bottom";
+          const summary = document.createElement("summary");
+          summary.textContent = "ตรวจสอบรายการสินค้าและส่วนต่าง";
+          details.append(summary);
+          const table = document.createElement("table");
+          table.className = "table table-sm align-middle mt-3 mb-0";
+          const head = document.createElement("thead");
+          head.innerHTML =
+            "<tr><th>สินค้า</th><th>ยอดระบบ</th><th>ยอดล็อต</th><th>นับได้</th><th>ส่วนต่าง</th><th>หมายเหตุ</th></tr>";
+          const body = document.createElement("tbody");
+          for (const item of session.items) {
+            const itemRow = document.createElement("tr");
+            const difference =
+              Number(item.counted_stock) - Number(item.lot_stock);
+            for (const text of [
+              `${item.product_name} · ${item.sku}`,
+              `${item.previous_stock} ชิ้น`,
+              `${item.lot_stock} ชิ้น`,
+              `${item.counted_stock} ชิ้น`,
+              `${difference > 0 ? "+" : ""}${difference} ชิ้น`,
+              item.note || "-",
+            ]) {
+              const cell = document.createElement("td");
+              cell.textContent = text;
+              itemRow.append(cell);
+            }
+            body.append(itemRow);
+          }
+          table.append(head, body);
+          details.append(table);
+          detailsCell.append(details);
+          detailsRow.append(detailsCell);
+          list.append(detailsRow);
+        }
+        if (!sessions.length) {
+          const row = document.createElement("tr");
+          const cell = document.createElement("td");
+          cell.colSpan = 5;
+          cell.className = "text-center text-muted py-4";
+          cell.textContent = "ไม่มีรอบตรวจนับที่รออนุมัติ";
+          row.append(cell);
+          list.append(row);
+        }
+      }
+
+      async function decideSession(id, decision) {
+        let body = {};
+        if (decision === "approve") {
+          if (
+            !(await appDialog.confirm(
+              "อนุมัติทั้งรอบและปรับยอดตามผลนับทุกสินค้า?",
+            ))
+          )
+            return;
+        } else {
+          const note = await appDialog.prompt(
+            "ระบุเหตุผลที่ไม่อนุมัติ",
+            "",
+            "ไม่อนุมัติรอบตรวจนับ",
+            "เหตุผลจะแจ้งกลับผู้ส่ง",
+          );
+          if (!note) return;
+          body = { note };
+        }
+        const response = await fetch(
+          `/api/stocktake-sessions/${id}/${decision}`,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(body),
+          },
+        );
+        const result = await response.json();
+        showToast(
+          result.message || "ดำเนินการไม่สำเร็จ",
+          response.ok ? "success" : "error",
+        );
+        await loadApprovalSessions();
+        await loadStocktakeSession();
+        await loadStocktakeHistory();
+      }
+
+      async function loadLegacyRequests() {
+        const response = await fetch("/api/stocktake-requests", {
+          cache: "no-store",
+        });
+        const requests = await response.json();
+        if (!response.ok) return;
+        document.getElementById("legacy-stocktake-approval-section").hidden =
+          requests.length === 0;
+        if (!requests.length) return;
+        const list = document.getElementById("legacy-stocktake-approval-list");
+        list.replaceChildren();
+        for (const request of requests) {
+          const row = document.createElement("tr");
+          const detail = document.createElement("td");
+          detail.textContent = `${request.product_name} (${request.sku}) · ${request.previous_stock} → ${request.counted_stock} ชิ้น · ${request.requested_by} · ${request.note}`;
+          const actions = document.createElement("td");
+          actions.className = "text-end text-nowrap";
+          for (const [decision, label] of [
+            ["approve", "อนุมัติ"],
+            ["reject", "ไม่อนุมัติ"],
+          ]) {
+            const button = document.createElement("button");
+            button.type = "button";
+            button.className =
+              decision === "approve"
+                ? "btn btn-sm btn-success ms-1"
+                : "btn btn-sm btn-outline-danger ms-1";
+            button.textContent = label;
+            button.addEventListener("click", () =>
+              decideLegacyRequest(request.request_id, decision),
+            );
+            actions.append(button);
+          }
+          row.append(detail, actions);
+          list.append(row);
+        }
+      }
+
+      async function decideLegacyRequest(id, decision) {
+        let body = {};
+        if (decision === "approve") {
+          if (!(await appDialog.confirm("อนุมัติผลตรวจนับรายสินค้านี้?")))
+            return;
+        } else {
+          const note = await appDialog.prompt(
+            "ระบุเหตุผลที่ไม่อนุมัติ",
+            "",
+            "ไม่อนุมัติผลตรวจนับ",
+            "เหตุผลจะแจ้งกลับผู้ส่ง",
+          );
+          if (!note) return;
+          body = { note };
+        }
+        const response = await fetch(
+          `/api/stocktake-requests/${id}/${decision}`,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(body),
+          },
+        );
+        const result = await response.json();
+        showToast(
+          result.message || "ดำเนินการไม่สำเร็จ",
+          response.ok ? "success" : "error",
+        );
+        loadLegacyRequests();
+      }
+
+      document
+        .getElementById("stocktake-search")
+        .addEventListener("input", renderSessionItems);
+
+      function showToast(message, type = "success") {
+        const toast = document.createElement("div");
+        toast.className = `app-toast${type === "error" ? " error" : ""}`;
+        const icon = document.createElement("span");
+        icon.textContent = type === "error" ? "!" : "✓";
+        const text = document.createElement("div");
+        text.textContent = message;
+        toast.append(icon, text);
+        document.getElementById("toast-region").appendChild(toast);
+        window.setTimeout(() => toast.remove(), 3600);
+      }
+
+      function logout() {
+        fetch("/api/logout", { method: "POST" }).then(() =>
+          window.location.replace("/login.html"),
+        );
+      }
+
+      window.addEventListener("pageshow", (event) => {
+        if (event.persisted) window.location.reload();
+      });
+      window.addEventListener("beforeunload", (event) => {
+        if (!hasUnsavedStocktakeChanges()) return;
+        event.preventDefault();
+        event.returnValue = "";
+      });
+      checkAuth();
+    </script>
+  </body>
+</html>

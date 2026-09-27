@@ -1,0 +1,547 @@
+<!doctype html>
+<html lang="th">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Stationery Depot | แก้ไขสินค้า</title>
+    <link
+      rel="icon"
+      href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><rect width=%22100%22 height=%22100%22 rx=%2220%22 fill=%22%23087f8c%22/><path d=%22M25 35L50 20L75 35L50 50L25 35Z M25 35V65L50 80V50 M75 35V65L50 80%22 stroke=%22white%22 stroke-width=%226%22 fill=%22none%22/></svg>"
+    />
+    <link
+      href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="/styles.css" />
+    <script src="/formatters.js"></script>
+  </head>
+  <body style="visibility:hidden" class="bg-light">
+    <nav class="navbar navbar-dark mb-4">
+      <div class="container">
+        <a href="/index.html" class="navbar-brand text-decoration-none d-flex align-items-center gap-2">
+          <span class="brand-dot"></span>
+          <span class="shop-name-text">Stationery Depot</span>
+          <span style="color: #e2e8f0; font-size: 0.85em; font-weight: 500;" class="ms-1">| Product Editor</span>
+        </a>
+        <div class="navbar-account text-white d-flex align-items-center flex-wrap gap-2">
+          <span>User: <strong id="user-display">loading...</strong></span>
+          <button onclick="logout()" class="btn btn-outline-light btn-sm">
+            Sign out
+          </button>
+        </div>
+      </div>
+    </nav>
+
+    <main class="container page-enter pb-5">
+      <div
+        class="d-flex justify-content-between align-items-center gap-3 mb-4 flex-wrap"
+      >
+        <div>
+          <div class="text-uppercase small text-muted">Product workspace</div>
+          <h1 class="h2 mb-1">แก้ไขรายละเอียดสินค้า</h1>
+          <p class="text-muted mb-0">
+            ปรับข้อมูลสินค้า สต็อก และสถานะการขายจากหน้านี้
+          </p>
+        </div>
+        <a href="/index.html" class="btn btn-light border">กลับคลังสินค้า</a>
+      </div>
+
+      <div id="page-status" class="alert d-none" role="status"></div>
+      <div id="delete-notifications" class="d-none" aria-live="polite"></div>
+      <section class="card border-0 shadow-sm">
+        <div
+          class="card-header bg-white d-flex justify-content-between align-items-center py-3"
+        >
+          <div>
+            <h5 class="mb-1" id="product-heading">กำลังโหลดสินค้า...</h5>
+            <small class="text-muted" id="product-state"></small>
+          </div>
+          <span id="status-badge" class="badge"></span>
+        </div>
+        <div class="card-body">
+          <form id="product-form" class="row g-3">
+            <div class="col-md-4">
+              <label class="form-label" for="sku">SKU</label>
+              <input id="sku" class="form-control" maxlength="50" required />
+            </div>
+            <div class="col-md-8">
+              <label class="form-label" for="product_name">ชื่อสินค้า</label>
+              <input
+                id="product_name"
+                class="form-control"
+                maxlength="200"
+                required
+              />
+            </div>
+            <div class="col-md-6">
+              <label class="form-label" for="category_id">หมวดหมู่</label>
+              <select id="category_id" class="form-select">
+                <option value="">-- ไม่ระบุหมวดหมู่ --</option>
+              </select>
+            </div>
+            <div class="col-md-3">
+              <label class="form-label" for="cost_price">ราคาต้นทุน</label>
+              <input
+                id="cost_price"
+                type="number"
+                min="0"
+                step="0.01"
+                class="form-control"
+                required
+              />
+            </div>
+            <div class="col-md-3">
+              <label class="form-label" for="sell_price">ราคาขาย</label>
+              <input
+                id="sell_price"
+                type="number"
+                min="0"
+                step="0.01"
+                class="form-control"
+                required
+              />
+            </div>
+            <div class="col-md-4">
+              <label class="form-label" for="current_stock">จำนวนคงเหลือ</label>
+              <input
+                id="current_stock"
+                type="number"
+                min="0"
+                step="1"
+                class="form-control"
+                required
+              />
+            </div>
+            <div class="col-md-4">
+              <label class="form-label" for="reorder_point">จุดสั่งซื้อ</label>
+              <input
+                id="reorder_point"
+                type="number"
+                min="0"
+                step="1"
+                class="form-control"
+                required
+              />
+            </div>
+            <div class="col-md-4">
+              <label class="form-label" for="stock_note">เหตุผลปรับสต็อก</label>
+              <input
+                id="stock_note"
+                class="form-control"
+                maxlength="200"
+                placeholder="ต้องระบุเมื่อปรับจำนวน"
+              />
+            </div>
+            <div
+              class="col-12 d-flex justify-content-between align-items-center gap-2 border-top pt-4 mt-3 flex-wrap"
+            >
+              <button
+                id="delete-button"
+                class="btn btn-outline-danger"
+                type="button"
+                onclick="deleteProduct()"
+              >
+                ส่งคำขอลบสินค้า
+              </button>
+              <div class="d-flex gap-2">
+                <button
+                  id="status-button"
+                  class="btn btn-light border"
+                  type="button"
+                  onclick="toggleStatus()"
+                >
+                  เปลี่ยนสถานะ
+                </button>
+                <button
+                  id="save-button"
+                  class="btn btn-primary px-4"
+                  type="submit"
+                >
+                  บันทึกการแก้ไข
+                </button>
+              </div>
+            </div>
+          </form>
+        </div>
+      </section>
+
+      <section class="card border-0 shadow-sm mt-4 fifo-detail-card">
+        <div
+          class="card-header bg-white d-flex justify-content-between align-items-center py-3"
+        >
+          <div>
+            <h5 class="mb-1">รายละเอียด FIFO</h5>
+            <small class="text-muted"
+              >ระบบจะตัดล็อตเก่าก่อนล็อตใหม่อัตโนมัติ</small
+            >
+          </div>
+          <span class="system-status-pill">อ่านอย่างเดียว</span>
+        </div>
+        <div class="card-body p-0">
+          <div id="fifo-lot-list" class="table-responsive">
+            <div class="insight-loading p-4">กำลังโหลดล็อตสินค้า...</div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <div
+      id="delete-modal"
+      class="receive-modal"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="delete-modal-title"
+      hidden
+    >
+      <div class="receive-modal-backdrop" onclick="closeDeleteModal()"></div>
+      <section class="receive-modal-card">
+        <button
+          class="receive-modal-close"
+          type="button"
+          aria-label="ปิดหน้าต่าง"
+          onclick="closeDeleteModal()"
+        >
+          ×
+        </button>
+        <div
+          class="receive-modal-icon"
+          style="background: #fff0ed; color: #c94f3d"
+        >
+          !
+        </div>
+        <div class="receive-modal-kicker" style="color: #c94f3d">
+          REMOVE PRODUCT
+        </div>
+        <h2 id="delete-modal-title">ขอลบสินค้า?</h2>
+        <p class="receive-modal-copy">
+          คำขอต้องได้รับการอนุมัติจากผู้มีสิทธิ์ Inventory ก่อน
+          เมื่ออนุมัติแล้วสินค้าจะถูกลบออกจากแคตตาล็อกและ POS
+          แต่ประวัติการขายและบิลเดิมยังคงไว้
+        </p>
+        <label class="form-label w-100 text-start" for="delete-reason"
+          >เหตุผลที่ขอลบ</label
+        >
+        <textarea
+          id="delete-reason"
+          class="form-control mb-3"
+          maxlength="200"
+          rows="2"
+          required
+        ></textarea>
+        <div class="receive-modal-actions">
+          <button
+            class="btn btn-light border"
+            type="button"
+            onclick="closeDeleteModal()"
+          >
+            ยกเลิก
+          </button>
+          <button
+            id="confirm-delete-button"
+            class="btn btn-danger"
+            type="button"
+            onclick="confirmDelete()"
+          >
+            ส่งคำขอลบ
+          </button>
+        </div>
+      </section>
+    </div>
+    <div
+      id="toast-region"
+      class="toast-region"
+      aria-live="polite"
+      aria-atomic="true"
+    ></div>
+
+    <script>
+      const productId = new URLSearchParams(window.location.search).get("id");
+      let product = null;
+
+      async function checkAuth() {
+        const response = await fetch("/api/me", { cache: "no-store" });
+        const data = await response.json();
+        if (!data.loggedIn) return (window.location.replace("/login.html"));
+        if (!data.permissions?.can_manage_inventory)
+          return (window.location.replace("/pos.html"));
+        document.body.style.visibility = "visible";
+        fetch('/api/settings', { cache: 'no-store' })
+          .then((r) => r.json())
+          .then((s) => {
+            if (s.shop_name) {
+              const b = document.querySelector('.shop-name-text');
+              if (b) b.textContent = s.shop_name;
+              document.title = `${s.shop_name} | Product Editor`;
+            }
+          })
+          .catch(() => {});
+        document.getElementById("user-display").textContent =
+          `${data.user.username} (${data.user.role})`;
+        await loadProduct();
+        await loadDeleteNotifications();
+        window.setInterval(loadDeleteNotifications, 30000);
+      }
+
+      async function loadDeleteNotifications() {
+        const panel = document.getElementById("delete-notifications");
+        const response = await fetch("/api/my-product-delete-notifications", {
+          cache: "no-store",
+        });
+        if (!response.ok) return;
+        const notifications = await response.json();
+        panel.replaceChildren();
+        panel.className = notifications.length ? "alert alert-info" : "d-none";
+        for (const notification of notifications) {
+          const row = document.createElement("div");
+          row.className =
+            "d-flex justify-content-between align-items-center gap-3 flex-wrap py-1";
+          const message = document.createElement("span");
+          const snapshot = notification.product_snapshot || {};
+          message.textContent =
+            notification.status === "approved"
+              ? `คำขอลบ ${snapshot.product_name || "สินค้า"} ได้รับอนุมัติแล้ว สินค้าถูกลบออกจากแคตตาล็อก`
+              : `คำขอลบ ${snapshot.product_name || "สินค้า"} ไม่ได้รับอนุมัติ: ${notification.decision_note || "ไม่ระบุเหตุผล"}`;
+          const acknowledge = document.createElement("button");
+          acknowledge.type = "button";
+          acknowledge.className = "btn btn-sm btn-outline-dark";
+          acknowledge.textContent = "รับทราบ";
+          acknowledge.addEventListener("click", async () => {
+            await fetch(
+              `/api/my-product-delete-notifications/${notification.request_id}/read`,
+              { method: "POST" },
+            );
+            loadDeleteNotifications();
+          });
+          row.append(message, acknowledge);
+          panel.append(row);
+        }
+      }
+
+      async function loadProduct() {
+        const response = await fetch("/api/products?include_inactive=true", {
+          cache: "no-store",
+        });
+        const products = await response.json();
+        product = products.find(
+          (item) => String(item.product_id) === String(productId),
+        );
+        if (!response.ok || !product) {
+          showStatus("ไม่พบสินค้าที่ต้องการแก้ไข", "danger");
+          document.getElementById("product-form").hidden = true;
+          return;
+        }
+        const categoryResponse = await fetch("/api/categories", {
+          cache: "no-store",
+        });
+        const categories = await categoryResponse.json();
+        document.getElementById("category_id").innerHTML =
+          '<option value="">-- ไม่ระบุหมวดหมู่ --</option>' +
+          categories
+            .map(
+              (category) =>
+                `<option value="${category.category_id}">${category.category_name}</option>`,
+            )
+            .join("");
+        document.getElementById("sku").value = product.sku;
+        document.getElementById("product_name").value = product.product_name;
+        document.getElementById("category_id").value =
+          product.category_id || "";
+        document.getElementById("cost_price").value = product.cost_price;
+        document.getElementById("sell_price").value = product.sell_price;
+        document.getElementById("current_stock").value = product.current_stock;
+        document.getElementById("reorder_point").value =
+          product.reorder_point ?? 10;
+        document.getElementById("product-heading").textContent =
+          product.product_name;
+        document.getElementById("product-state").textContent =
+          `SKU ${product.sku}`;
+        updateStatusUi();
+        await loadFifoLots();
+      }
+
+      async function loadFifoLots() {
+        const container = document.getElementById("fifo-lot-list");
+        try {
+          const response = await fetch(`/api/products/${productId}/lots`, {
+            cache: "no-store",
+          });
+          const payload = await response.text();
+          let lots;
+          try {
+            lots = JSON.parse(payload);
+          } catch {
+            lots = { message: "เซิร์ฟเวอร์ยังไม่พร้อมสำหรับรายละเอียด FIFO" };
+          }
+          if (!response.ok) {
+            container.innerHTML = `<div class="text-danger p-4">${lots.message || "โหลดล็อตสินค้าไม่สำเร็จ"}</div>`;
+            return;
+          }
+          if (!Array.isArray(lots) || !lots.length) {
+            container.innerHTML =
+              '<div class="insight-empty p-4">ยังไม่มีล็อตสำหรับสินค้านี้</div>';
+            return;
+          }
+          container.innerHTML = `
+          <table class="table align-middle mb-0 fifo-lot-table">
+            <thead>
+              <tr>
+                <th>ลำดับ FIFO</th>
+                <th>วันที่รับเข้า</th>
+                <th>รับเข้า</th>
+                <th>ขายไป</th>
+                <th>คงเหลือ</th>
+                <th>ต้นทุน/หน่วย</th>
+                <th>สถานะ</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${lots
+                .map(
+                  (lot, index) => `
+                    <tr>
+                      <td><span class="fifo-order">${index + 1}</span><small class="d-block text-muted">LOT-${lot.lot_id}</small></td>
+                      <td>${new Date(lot.received_at).toLocaleString("th-TH")}</td>
+                      <td>${lot.quantity_received} ชิ้น</td>
+                      <td>${lot.quantity_sold} ชิ้น</td>
+                      <td><strong>${lot.quantity_remaining} ชิ้น</strong></td>
+                      <td>${formatMoney(lot.unit_cost)}</td>
+                      <td><span class="badge ${Number(lot.quantity_remaining) > 0 ? "text-bg-success" : "text-bg-secondary"}">${Number(lot.quantity_remaining) > 0 ? "พร้อมตัด" : "หมดล็อต"}</span></td>
+                    </tr>
+                  `,
+                )
+                .join("")}
+            </tbody>
+          </table>`;
+        } catch (error) {
+          container.innerHTML =
+            '<div class="text-danger p-4">โหลดรายละเอียด FIFO ไม่สำเร็จ กรุณาลองใหม่</div>';
+        }
+      }
+
+      function updateStatusUi() {
+        const active = product.is_active !== false;
+        const badge = document.getElementById("status-badge");
+        badge.className = `badge ${active ? "text-bg-success" : "text-bg-secondary"}`;
+        badge.textContent = active ? "เปิดขาย" : "ปิดการขาย";
+        document.getElementById("status-button").textContent = active
+          ? "ปิดการขาย"
+          : "เปิดขาย";
+      }
+
+      document
+        .getElementById("product-form")
+        .addEventListener("submit", async (event) => {
+          event.preventDefault();
+          const button = document.getElementById("save-button");
+          button.disabled = true;
+          const body = {
+            sku: document.getElementById("sku").value,
+            product_name: document.getElementById("product_name").value,
+            category_id: document.getElementById("category_id").value,
+            cost_price: document.getElementById("cost_price").value,
+            sell_price: document.getElementById("sell_price").value,
+            current_stock: document.getElementById("current_stock").value,
+            reorder_point: document.getElementById("reorder_point").value,
+            stock_note: document.getElementById("stock_note").value,
+          };
+          if (
+            Number(body.current_stock) !== Number(product.current_stock) &&
+            !body.stock_note.trim()
+          ) {
+            button.disabled = false;
+            return showStatus(
+              "กรุณาระบุเหตุผลเมื่อมีการปรับจำนวนสต็อก",
+              "danger",
+            );
+          }
+          const response = await fetch(`/api/products/${productId}`, {
+            method: "PUT",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(body),
+          });
+          const result = await response.json();
+          button.disabled = false;
+          if (!response.ok) return showStatus(result.message, "danger");
+          product = { ...product, ...result };
+          document.getElementById("product-heading").textContent =
+            result.product_name;
+          document.getElementById("product-state").textContent =
+            `SKU ${result.sku}`;
+          updateStatusUi();
+          showStatus("บันทึกการแก้ไขสินค้าแล้ว", "success");
+        });
+
+      async function toggleStatus() {
+        if (!product) return;
+        const active = product.is_active !== false;
+        const response = await fetch(`/api/products/${productId}/status`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ is_active: !active }),
+        });
+        const result = await response.json();
+        if (!response.ok) return showStatus(result.message, "danger");
+        product = result.product;
+        updateStatusUi();
+        showStatus(result.message, "success");
+      }
+
+      async function deleteProduct() {
+        if (!product) return;
+        document.getElementById("delete-modal-title").textContent =
+          `ส่งคำขอลบ “${product.product_name}”?`;
+        document.getElementById("delete-reason").value = "";
+        document.getElementById("delete-modal").hidden = false;
+        document.getElementById("delete-reason").focus();
+      }
+
+      function closeDeleteModal() {
+        document.getElementById("delete-modal").hidden = true;
+      }
+
+      async function confirmDelete() {
+        const button = document.getElementById("confirm-delete-button");
+        const reason = document.getElementById("delete-reason").value.trim();
+        if (!reason) {
+          return showStatus("กรุณาระบุเหตุผลที่ขอลบสินค้า", "danger");
+        }
+        button.disabled = true;
+        button.textContent = "กำลังส่งคำขอ...";
+        const response = await fetch(
+          `/api/products/${productId}/delete-requests`,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ reason }),
+          },
+        );
+        const result = await response.json();
+        button.disabled = false;
+        button.textContent = "ส่งคำขอลบ";
+        closeDeleteModal();
+        if (!response.ok) return showStatus(result.message, "danger");
+        showStatus(result.message, "success");
+      }
+
+      function showStatus(message, type) {
+        const status = document.getElementById("page-status");
+        status.className = `alert alert-${type}`;
+        status.textContent = message;
+      }
+
+      function logout() {
+        fetch("/api/logout", { method: "POST" }).then(() =>
+          window.location.replace("/login.html"),
+        );
+      }
+
+      document.addEventListener("keydown", (event) => {
+        if (event.key === "Escape") closeDeleteModal();
+      });
+      window.addEventListener("pageshow", (event) => {
+        if (event.persisted) window.location.reload();
+      });
+      checkAuth();
+    </script>
+  </body>
+</html>

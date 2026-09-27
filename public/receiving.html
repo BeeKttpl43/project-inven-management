@@ -1,0 +1,776 @@
+<!doctype html>
+<html lang="th">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Stationery Depot | Receiving</title>
+    <link
+      rel="icon"
+      href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><rect width=%22100%22 height=%22100%22 rx=%2220%22 fill=%22%23087f8c%22/><path d=%22M25 35L50 20L75 35L50 50L25 35Z M25 35V65L50 80V50 M75 35V65L50 80%22 stroke=%22white%22 stroke-width=%226%22 fill=%22none%22/></svg>"
+    />
+    <link
+      href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="/styles.css" />
+    <script src="/formatters.js"></script>
+    <script src="/dialog.js"></script>
+  </head>
+  <body style="visibility:hidden" class="bg-light">
+    <nav class="navbar navbar-dark mb-4">
+      <div class="container">
+        <a href="/index.html" class="navbar-brand text-decoration-none d-flex align-items-center gap-2">
+          <span class="brand-dot"></span>
+          <span class="shop-name-text">Stationery Depot</span>
+          <span style="color: #e2e8f0; font-size: 0.85em; font-weight: 500;" class="ms-1">| Receiving</span>
+        </a>
+        <div class="navbar-actions text-white">
+          <a id="users-nav-link" href="/users.html" class="nav-link-btn"
+            >Staff Management</a
+          >
+          <a href="/purchasing.html" class="nav-link-btn">Purchasing</a>
+          <a id="inventory-nav-link" href="/index.html" class="nav-link-btn"
+            >Inventory</a
+          >
+          <a id="pos-nav-link" href="/pos.html" class="nav-link-btn"
+            >Point of Sale</a
+          >
+        </div>
+        <div class="navbar-account text-white d-flex align-items-center flex-wrap gap-2">
+          <span>User: <strong id="user-display">loading...</strong></span>
+          <button onclick="logout()" class="btn btn-outline-light btn-sm">
+            Sign out
+          </button>
+        </div>
+      </div>
+    </nav>
+
+    <main class="container page-enter pb-5">
+      <section class="report-hero mb-4">
+        <div>
+          <div class="text-uppercase small opacity-75">Inbound operations</div>
+          <h1>รับสินค้าเข้าคลัง</h1>
+          <p class="mb-0">
+            ตรวจสอบคำสั่งซื้อจากซัพพลายเออร์ก่อนเพิ่มสินค้าเข้าสต็อก
+          </p>
+        </div>
+        <div class="report-icon">↙</div>
+      </section>
+
+      <section class="pos-summary mb-4">
+        <div>
+          <span>รอตรวจรับ</span><strong id="pending-count">0 รายการ</strong>
+        </div>
+        <div>
+          <span>มูลค่ารอตรวจรับ</span><strong id="pending-value">0.00 ฿</strong>
+        </div>
+        <div>
+          <span>รับเข้าแล้ว</span><strong id="received-count">0 รายการ</strong>
+        </div>
+      </section>
+
+      <section class="card border-0 shadow-sm mb-4">
+        <div
+          class="card-header bg-white d-flex justify-content-between align-items-center py-3"
+        >
+          <div>
+            <h5 class="mb-1">รายการรอตรวจรับ</h5>
+            <small class="text-muted"
+              >การรับสินค้าแต่ละครั้งจะเพิ่มสต็อกและบันทึกประวัติการเคลื่อนไหว</small
+            >
+          </div>
+          <button class="btn btn-sm btn-light border" onclick="loadReceiving()">
+            รีเฟรช
+          </button>
+        </div>
+        <div class="card-body p-0 table-responsive">
+          <table class="table align-middle mb-0">
+            <thead class="table-light">
+              <tr>
+                <th>คำสั่งซื้อ</th>
+                <th>วันที่สั่งซื้อ</th>
+                <th>วันที่รับเข้า</th>
+                <th>ซัพพลายเออร์</th>
+                <th>สินค้า</th>
+                <th>จำนวน</th>
+                <th>มูลค่า</th>
+                <th>เอกสาร</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody id="pending-list"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="card border-0 shadow-sm">
+        <div
+          class="card-header bg-white d-flex justify-content-between align-items-center py-3"
+        >
+          <div>
+            <h5 class="mb-1">ประวัติรับสินค้าเข้า</h5>
+            <small class="text-muted">รายการที่รับเข้าแล้วจากคำสั่งซื้อ</small>
+          </div>
+          <span class="badge category-chip" id="history-status">0 รายการ</span>
+        </div>
+        <div class="card-body p-0 table-responsive">
+          <table class="table align-middle mb-0">
+            <thead class="table-light">
+              <tr>
+                <th>คำสั่งซื้อ</th>
+                <th>วันที่สั่งซื้อ</th>
+                <th>วันที่รับเข้า</th>
+                <th>ซัพพลายเออร์</th>
+                <th>สินค้า</th>
+                <th>จำนวน</th>
+                <th>มูลค่า</th>
+                <th>เอกสาร</th>
+                <th>สถานะ</th>
+              </tr>
+            </thead>
+            <tbody id="received-list"></tbody>
+          </table>
+        </div>
+      </section>
+    </main>
+
+    <div
+      id="receive-modal"
+      class="receive-modal"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="receive-modal-title"
+      hidden
+    >
+      <div class="receive-modal-backdrop" onclick="closeReceiveModal()"></div>
+      <section class="receive-modal-card">
+        <button
+          class="receive-modal-close"
+          type="button"
+          aria-label="ปิดหน้าต่าง"
+          onclick="closeReceiveModal()"
+        >
+          ×
+        </button>
+        <div class="receive-modal-icon">✓</div>
+        <div class="receive-modal-kicker">CONFIRM RECEIVING</div>
+        <h2 id="receive-modal-title">ยืนยันรับสินค้าเข้าคลัง</h2>
+        <p class="receive-modal-copy">
+          ตรวจสอบรายละเอียดก่อนยืนยัน รายการนี้จะเพิ่มจำนวนสินค้าในสต็อกทันที
+        </p>
+        <div class="receive-modal-summary mb-3">
+          <div>
+            <span>คำสั่งซื้อ</span><strong id="modal-order-id">-</strong>
+          </div>
+          <div>
+            <span>ซัพพลายเออร์</span><strong id="modal-supplier">-</strong>
+          </div>
+          <div><span>สินค้า</span><strong id="modal-product">-</strong></div>
+          <div>
+            <span>สถานะปัจจุบัน</span><strong id="modal-status-text">-</strong>
+          </div>
+          <div>
+            <span>ยอดสั่งซื้อทั้งหมด</span><strong id="modal-total-ordered">-</strong>
+          </div>
+          <div>
+            <span>รับเข้าแล้วสะสม</span><strong id="modal-already-received">-</strong>
+          </div>
+          <div>
+            <span>ยอดค้างส่งคงเหลือ</span><strong id="modal-remaining-qty" class="text-danger">-</strong>
+          </div>
+        </div>
+
+        <div class="p-3 bg-light rounded border mb-3">
+          <label for="receive-quantity-input" class="form-label fw-bold small text-uppercase text-secondary mb-1">
+            จำนวนที่รับจริงในรอบนี้ (ชิ้น)
+          </label>
+          <div class="input-group mb-2">
+            <input
+              id="receive-quantity-input"
+              type="number"
+              min="1"
+              step="1"
+              class="form-control form-control-lg fw-bold"
+              oninput="updateModalValue()"
+            />
+            <span class="input-group-text">ชิ้น</span>
+          </div>
+          <div class="d-flex justify-content-between align-items-center">
+            <small class="text-muted">มูลค่าการรับเข้าในรอบนี้:</small>
+            <strong id="modal-value" class="text-success fs-5">0.00 ฿</strong>
+          </div>
+          <div class="form-check mt-3 pt-2 border-top">
+            <input
+              class="form-check-input"
+              type="checkbox"
+              id="close-remaining-check"
+            />
+            <label class="form-check-label small" for="close-remaining-check">
+              ซัพพลายเออร์ส่งครบแล้ว / ไม่ส่งสินค้าส่วนที่เหลือแล้ว (ปิดคำสั่งซื้อนี้ทันที)
+            </label>
+          </div>
+        </div>
+
+        <div class="receive-modal-actions">
+          <button
+            class="btn btn-light border"
+            type="button"
+            onclick="closeReceiveModal()"
+          >
+            ยกเลิก
+          </button>
+          <button
+            id="confirm-receive-button"
+            class="btn btn-success"
+            type="button"
+            onclick="confirmReceive()"
+          >
+            ยืนยันรับเข้าสต็อก
+          </button>
+        </div>
+      </section>
+    </div>
+
+    <!-- Modal ดู/พิมพ์ใบรับสินค้า (Receiving Slip) -->
+    <div
+      id="slip-modal"
+      class="receive-modal"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="slip-modal-title"
+      hidden
+    >
+      <div class="receive-modal-backdrop" onclick="closeSlipModal()"></div>
+      <section class="receive-modal-card p-4" style="max-width: 620px; width: 100%;">
+        <button
+          class="receive-modal-close d-print-none"
+          type="button"
+          aria-label="ปิดหน้าต่าง"
+          onclick="closeSlipModal()"
+        >
+          ×
+        </button>
+        <div id="slip-printable-area">
+          <div class="d-flex align-items-center gap-2 mb-1">
+            <span class="brand-dot"></span>
+            <strong class="fs-5 text-dark" style="letter-spacing: -0.02em;">STATIONERY DEPOT</strong>
+            <span class="ms-auto badge bg-success fs-6 fw-normal px-3 py-2">ใบรับสินค้าเข้าคลัง (RECEIVING SLIP)</span>
+          </div>
+          <div class="text-uppercase small text-muted mb-3" style="font-size: 0.75rem; letter-spacing: 0.08em;">INVENTORY CONTROL & GOODS RECEIVED NOTE</div>
+          <hr class="my-2" />
+          
+          <div class="row g-2 mb-3 small">
+            <div class="col-6">
+              <span class="text-muted d-block">เลขที่คำสั่งซื้อ (PO ID):</span>
+              <strong id="slip-po-id" class="fs-6 text-dark">-</strong>
+            </div>
+            <div class="col-6">
+              <span class="text-muted d-block">เลขที่เอกสารอ้างอิง (Doc No):</span>
+              <strong id="slip-doc-no" class="fs-6 text-dark">-</strong>
+            </div>
+            <div class="col-6">
+              <span class="text-muted d-block">วันที่สั่งซื้อ (Order Date):</span>
+              <span id="slip-order-date" class="fw-medium text-dark">-</span>
+            </div>
+            <div class="col-6">
+              <span class="text-muted d-block">วันที่ตรวจรับสินค้า (Received Date):</span>
+              <span id="slip-received-date" class="fw-medium text-dark">-</span>
+            </div>
+          </div>
+
+          <div class="p-3 bg-light rounded border mb-3 small">
+            <div class="row g-2">
+              <div class="col-6">
+                <span class="text-muted d-block">ซัพพลายเออร์ (Supplier):</span>
+                <strong id="slip-supplier-name" class="text-dark fs-6">-</strong>
+              </div>
+              <div class="col-6">
+                <span class="text-muted d-block">ข้อมูลติดต่อ (Contact):</span>
+                <span id="slip-supplier-contact" class="text-dark">-</span>
+              </div>
+              <div class="col-12 mt-2 pt-2 border-top">
+                <span class="text-muted d-block">ผู้ตรวจรับเข้าสต็อก (Received By):</span>
+                <strong id="slip-received-by" class="text-primary">-</strong>
+              </div>
+            </div>
+          </div>
+
+          <div id="slip-status-banner" class="d-none mb-3"></div>
+
+          <table class="table table-bordered align-middle mb-3 small">
+            <thead class="table-light">
+              <tr>
+                <th>รหัสสินค้า</th>
+                <th>รายการสินค้า</th>
+                <th class="text-center">สั่งซื้อ</th>
+                <th class="text-center">รับเข้าจริง</th>
+                <th class="text-center" id="slip-col-cancelled">ยกเลิก/ปิดค้าง</th>
+                <th class="text-end">ราคา/หน่วย</th>
+                <th class="text-end">รวมมูลค่ารับเข้า</th>
+              </tr>
+            </thead>
+            <tbody id="slip-items-body"></tbody>
+            <tfoot id="slip-tfoot">
+              <tr>
+                <td colspan="6" class="text-end fw-bold">มูลค่ารวมการรับเข้าสต็อก:</td>
+                <td class="text-end fw-bold text-success fs-6" id="slip-total-amount">0.00 ฿</td>
+              </tr>
+            </tfoot>
+          </table>
+
+          <div id="slip-notes-container" class="alert alert-secondary small py-2 mb-3 d-none">
+            <strong>หมายเหตุ:</strong> <span id="slip-notes"></span>
+          </div>
+        </div>
+
+        <div class="receive-modal-actions d-print-none mt-3">
+          <button class="btn btn-light border px-4" type="button" onclick="closeSlipModal()">
+            ปิด
+          </button>
+          <button class="btn btn-primary d-inline-flex align-items-center gap-1 px-4" type="button" onclick="printSlip()">
+              พิมพ์ใบรับสินค้า
+            </button>
+        </div>
+      </section>
+    </div>
+
+    <div
+      id="toast-region"
+      class="toast-region"
+      aria-live="polite"
+      aria-atomic="true"
+    ></div>
+
+    <script>
+      let pendingOrders = [];
+      let receivedOrders = [];
+      let receivingOrderId = null;
+      let selectedOrder = null;
+
+      async function checkAuth() {
+        const response = await fetch("/api/me", { cache: "no-store" });
+        const data = await response.json();
+        if (!data.loggedIn) return (window.location.replace("/login.html"));
+        if (!data.permissions?.can_manage_purchasing)
+          return (window.location.replace("/pos.html"));
+        document.body.style.visibility = "visible";
+        document.getElementById("user-display").textContent =
+          `${data.user.username} (${data.user.role})`;
+        fetch('/api/settings', { cache: 'no-store' })
+          .then((r) => r.json())
+          .then((s) => {
+            if (s.shop_name) {
+              const b = document.querySelector('.shop-name-text') || document.querySelector('.navbar-brand span:nth-child(2)');
+              if (b) b.textContent = s.shop_name;
+              document.title = `${s.shop_name} | Receiving`;
+            }
+          })
+          .catch(() => {});
+        if (!data.permissions?.can_manage_inventory) {
+          document.getElementById("inventory-nav-link").style.display = "none";
+        }
+        if (!data.permissions?.can_manage_users) {
+          document.getElementById("users-nav-link").style.display = "none";
+        }
+        if (!data.permissions?.can_use_pos) {
+          document.getElementById("pos-nav-link").style.display = "none";
+        }
+        loadReceiving();
+      }
+
+      function money(value) {
+        return formatMoney(value);
+      }
+
+      function dateTime(value) {
+        if (!value) return "-";
+        const d = new Date(value);
+        // If time is midnight UTC, it was stored as DATE — show date only
+        const isMidnightUTC = d.getUTCHours() === 0 && d.getUTCMinutes() === 0 && d.getUTCSeconds() === 0;
+        if (isMidnightUTC) {
+          return d.toLocaleDateString("th-TH", { dateStyle: "short" });
+        }
+        return d.toLocaleString("th-TH", { dateStyle: "short", timeStyle: "short" });
+      }
+
+      function dateOnly(value) {
+        if (!value) return "-";
+        return new Date(value).toLocaleDateString("th-TH", { dateStyle: "short" });
+      }
+
+      function orderRow(order, received) {
+        const ordered = Number(order.quantity_ordered || order.quantity || 0);
+        const recTotal = Number(order.quantity_received || 0);
+        const remaining = Number(order.quantity_remaining !== undefined ? order.quantity_remaining : (ordered - recTotal));
+        const value = remaining * Number(order.unit_cost);
+
+        // For received rows: detect partial receipt (closed remaining)
+        const isPartialClosed = received && recTotal > 0 && recTotal < ordered;
+
+        let statusBadge = '';
+        let action = '';
+
+        if (received) {
+          if (isPartialClosed) {
+            statusBadge = `<span class="badge" style="background:#f59e0b;color:#fff">รับบางส่วน – ปิดค้างรับแล้ว</span>`;
+          } else {
+            statusBadge = '<span class="badge text-bg-success">รับเข้าแล้วครบถ้วน</span>';
+          }
+          action = `
+            <button class="btn btn-sm btn-outline-primary d-inline-flex align-items-center gap-1" onclick="openSlipModal(${order.po_id})">
+              ดูใบรับสินค้า
+            </button>
+          `;
+        } else {
+          if (order.status === 'partially_received' || recTotal > 0) {
+            statusBadge = `<span class="badge text-bg-warning">รับแล้วบางส่วน (ค้าง ${remaining} ชิ้น)</span>`;
+          } else {
+            statusBadge = '<span class="badge text-bg-secondary">รอตรวจรับ</span>';
+          }
+          action = `
+            <div class="d-flex flex-column gap-1">
+              <button class="btn btn-sm btn-success" onclick="receiveOrder(${order.po_id})">ตรวจรับเข้าสต็อก</button>
+              ${recTotal > 0 ? `<button class="btn btn-sm btn-outline-secondary" onclick="cancelRemaining(${order.po_id})">ปิดยอดค้างส่ง</button>` : ''}
+            </div>
+          `;
+        }
+
+        let qtyDetail;
+        if (received) {
+          if (isPartialClosed) {
+            qtyDetail = `<strong class="text-warning-emphasis">${recTotal} ชิ้น</strong><small class="d-block text-muted">สั่ง ${ordered} · ยกเลิกค้าง ${ordered - recTotal} ชิ้น</small>`;
+          } else {
+            qtyDetail = `${ordered} ชิ้น`;
+          }
+        } else {
+          qtyDetail = `<strong>${remaining} ชิ้น</strong><small class="d-block text-muted">สั่ง ${ordered} · รับแล้ว ${recTotal}</small>`;
+        }
+
+        const displayValue = received
+          ? (recTotal * Number(order.unit_cost))
+          : value;
+
+        return `<tr>
+          <td><strong>#${order.po_id}</strong><div class="mt-1">${statusBadge}</div></td>
+          <td><small>${dateTime(order.order_date)}</small></td>
+          <td><small>${received ? dateTime(order.received_at) : "-"}</small></td>
+          <td><strong>${order.supplier_name || "ไม่ระบุ"}</strong><small class="d-block text-muted">${order.supplier_contact || ""}</small></td>
+          <td><strong>${order.product_name}</strong><small class="d-block text-muted">${order.sku}</small></td>
+          <td>${qtyDetail}</td>
+          <td>${money(displayValue)}</td>
+          <td>${order.document_no || "-"}</td>
+          <td>${action}</td>
+        </tr>`;
+      }
+
+      async function loadReceiving() {
+        const [pendingResponse, receivedResponse] = await Promise.all([
+          fetch("/api/purchase-orders?status=pending", { cache: "no-store" }),
+          fetch("/api/purchase-orders?status=received", { cache: "no-store" }),
+        ]);
+        const pending = await pendingResponse.json();
+        const received = await receivedResponse.json();
+        if (!pendingResponse.ok || !receivedResponse.ok) {
+          document.getElementById("pending-list").innerHTML =
+            '<tr><td colspan="9" class="text-center text-danger py-4">โหลดรายการรับสินค้าไม่สำเร็จ</td></tr>';
+          return;
+        }
+        pendingOrders = pending;
+        receivedOrders = received;
+        document.getElementById("pending-list").innerHTML = pending.length
+          ? pending.map((order) => orderRow(order, false)).join("")
+          : '<tr class="inventory-empty-state"><td colspan="9"><strong>ไม่มีคำสั่งซื้อที่รอตรวจรับ</strong><small>เมื่อมีคำสั่งซื้อใหม่ รายการจะปรากฏที่นี่</small></td></tr>';
+        document.getElementById("received-list").innerHTML = received.length
+          ? received.map((order) => orderRow(order, true)).join("")
+          : '<tr class="inventory-empty-state"><td colspan="9"><strong>ยังไม่มีประวัติรับสินค้า</strong><small>รายการที่ยืนยันรับเข้าแล้วจะแสดงที่นี่</small></td></tr>';
+        document.getElementById("pending-count").textContent =
+          `${pending.length} รายการ`;
+        const badge = document.getElementById("pending-receiving-badge");
+        if (badge) {
+          badge.textContent = pending.length;
+          badge.classList.toggle("d-none", pending.length === 0);
+        }
+        document.getElementById("received-count").textContent =
+          `${received.length} รายการ`;
+        document.getElementById("history-status").textContent =
+          `${received.length} รายการ`;
+        document.getElementById("pending-value").textContent = money(
+          pending.reduce(
+            (sum, order) => {
+              const rem = order.quantity_remaining !== undefined ? Number(order.quantity_remaining) : Number(order.quantity);
+              return sum + (rem * Number(order.unit_cost));
+            },
+            0,
+          ),
+        );
+      }
+
+      function receiveOrder(id) {
+        const order = pendingOrders.find((item) => item.po_id === id);
+        if (!order) return;
+        selectedOrder = order;
+        receivingOrderId = id;
+
+        const ordered = Number(order.quantity_ordered || order.quantity || 0);
+        const recTotal = Number(order.quantity_received || 0);
+        const remaining = Number(order.quantity_remaining !== undefined ? order.quantity_remaining : (ordered - recTotal));
+
+        document.getElementById("modal-order-id").textContent = `#${order.po_id}`;
+        document.getElementById("modal-supplier").textContent = order.supplier_name || "ไม่ระบุ";
+        document.getElementById("modal-product").textContent = order.product_name;
+        document.getElementById("modal-status-text").textContent = recTotal > 0 ? "รับเข้าแล้วบางส่วน" : "รอตรวจรับ";
+        document.getElementById("modal-total-ordered").textContent = `${ordered} ชิ้น`;
+        document.getElementById("modal-already-received").textContent = `${recTotal} ชิ้น`;
+        document.getElementById("modal-remaining-qty").textContent = `${remaining} ชิ้น`;
+
+        const qtyInput = document.getElementById("receive-quantity-input");
+        qtyInput.value = remaining;
+        qtyInput.max = remaining;
+
+        document.getElementById("close-remaining-check").checked = false;
+        updateModalValue();
+
+        document.getElementById("receive-modal").hidden = false;
+        qtyInput.focus();
+        qtyInput.select();
+      }
+
+      function updateModalValue() {
+        if (!selectedOrder) return;
+        const qtyInput = document.getElementById("receive-quantity-input");
+        const qty = Number(qtyInput.value || 0);
+        const unitCost = Number(selectedOrder.unit_cost || 0);
+        document.getElementById("modal-value").textContent = money(qty * unitCost);
+      }
+
+      function closeReceiveModal() {
+        document.getElementById("receive-modal").hidden = true;
+        receivingOrderId = null;
+        selectedOrder = null;
+      }
+
+      function showToast(message, type = "success") {
+        const toast = document.createElement("div");
+        toast.className = `app-toast${type === "error" ? " error" : ""}`;
+        toast.innerHTML = `<span>${type === "error" ? "!" : "✓"}</span><div>${message}</div>`;
+        document.getElementById("toast-region").appendChild(toast);
+        window.setTimeout(() => toast.remove(), 4200);
+      }
+
+      async function confirmReceive() {
+        if (!receivingOrderId || !selectedOrder) return;
+        const qtyInput = document.getElementById("receive-quantity-input");
+        const receiveQty = Number(qtyInput.value);
+        const closeRemaining = document.getElementById("close-remaining-check").checked;
+
+        const remaining = Number(selectedOrder.quantity_remaining !== undefined ? selectedOrder.quantity_remaining : selectedOrder.quantity);
+
+        if (!Number.isInteger(receiveQty) || receiveQty <= 0) {
+          showToast("กรุณากรอกจำนวนที่รับเข้าเป็นจำนวนเต็มมากกว่า 0", "error");
+          return;
+        }
+        if (receiveQty > remaining) {
+          showToast(`จำนวนรับเข้า (${receiveQty}) เกินจำนวนค้างส่ง (${remaining})`, "error");
+          return;
+        }
+
+        const button = document.getElementById("confirm-receive-button");
+        button.disabled = true;
+        button.textContent = "กำลังบันทึก...";
+
+        try {
+          const response = await fetch(
+            `/api/purchase-orders/${receivingOrderId}/receive`,
+            {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                receive_quantity: receiveQty,
+                close_remaining: closeRemaining,
+              }),
+            },
+          );
+          const result = await response.json();
+          if (!response.ok) {
+            showToast(result.message || "รับสินค้าเข้าไม่สำเร็จ", "error");
+            return;
+          }
+          closeReceiveModal();
+          showToast(result.message || "รับสินค้าเข้าสต็อกสำเร็จ", "success");
+          await loadReceiving();
+        } catch (error) {
+          showToast("เชื่อมต่อระบบไม่สำเร็จ กรุณาลองใหม่อีกครั้ง", "error");
+        } finally {
+          button.disabled = false;
+          button.textContent = "ยืนยันรับเข้าสต็อก";
+        }
+      }
+
+      async function cancelRemaining(id) {
+        const confirmed = window.appDialog
+          ? await window.appDialog.confirm(
+              `คุณต้องการยกเลิกยอดค้างส่งและปิดคำสั่งซื้อ #${id} หรือไม่?\n(สินค้าที่ยังไม่ได้ส่งจะถูกยกเลิกรายการและปิดคำสั่งซื้อนี้ทันที)`,
+              "ยืนยันปิดยอดค้างส่ง"
+            )
+          : confirm(`คุณต้องการยกเลิกยอดค้างส่งและปิดคำสั่งซื้อ #${id} หรือไม่?`);
+        if (!confirmed) return;
+        try {
+          const response = await fetch(`/api/purchase-orders/${id}/cancel-remaining`, {
+            method: "POST",
+          });
+          const result = await response.json();
+          if (!response.ok) {
+            showToast(result.message || "ไม่สามารถยกเลิกยอดค้างส่งได้", "error");
+            return;
+          }
+          showToast(result.message || "ยกเลิกยอดค้างส่งและปิดคำสั่งซื้อแล้ว", "success");
+          await loadReceiving();
+        } catch (error) {
+          showToast("เกิดข้อผิดพลาด กรุณาลองใหม่อีกครั้ง", "error");
+        }
+      }
+
+      async function openSlipModal(poId) {
+        let order = receivedOrders.find((o) => Number(o.po_id) === Number(poId));
+        if (!order) {
+          try {
+            const res = await fetch("/api/purchase-orders?status=all", { cache: "no-store" });
+            const allOrders = await res.json();
+            order = allOrders.find((o) => Number(o.po_id) === Number(poId));
+          } catch (e) {}
+        }
+        if (!order) return showToast("ไม่พบข้อมูลใบรับสินค้า", "error");
+
+        const ordered   = Number(order.quantity_ordered || order.quantity || 0);
+        const received  = Number(order.quantity_received ?? ordered);
+        const cancelled = Math.max(0, ordered - received);
+        const unitCost  = Number(order.unit_cost || 0);
+        const totalAmount = received * unitCost;
+        const isPartial = cancelled > 0 && order.status === 'received';
+
+        // Header fields
+        document.getElementById("slip-po-id").textContent = `#${order.po_id}`;
+        document.getElementById("slip-doc-no").textContent = order.document_no || "-";
+        document.getElementById("slip-order-date").textContent = dateTime(order.order_date);
+        document.getElementById("slip-received-date").textContent = dateTime(order.received_at);
+        document.getElementById("slip-supplier-name").textContent = order.supplier_name || "ไม่ระบุ";
+        document.getElementById("slip-supplier-contact").textContent = order.supplier_contact || "-";
+        document.getElementById("slip-received-by").textContent = order.received_by_name
+          ? order.received_by_name
+          : "เจ้าหน้าที่คลังสินค้า";
+
+        // Status banner
+        const banner = document.getElementById("slip-status-banner");
+        if (isPartial) {
+          banner.className = "mb-3 p-3 rounded border d-flex align-items-start gap-2";
+          banner.style.cssText = "background:#fff8e1;border-color:#f59e0b!important;";
+          banner.innerHTML = `
+            <span class="fw-bold" style="font-size:1.2rem;line-height:1;color:#b45309">!</span>
+            <div>
+              <div class="fw-bold" style="color:#b45309">รับสินค้าไม่ครบ — ปิดยอดค้างรับแล้ว</div>
+              <div class="small mt-1" style="color:#92400e">
+                สั่งซื้อทั้งหมด <strong>${ordered} ชิ้น</strong> · รับเข้าจริง <strong class="text-success">${received} ชิ้น</strong>
+                · ยกเลิกค้างรับ <strong style="color:#dc2626">${cancelled} ชิ้น</strong>
+              </div>
+            </div>
+          `;
+          banner.classList.remove("d-none");
+        } else {
+          banner.className = "d-none";
+          banner.innerHTML = "";
+        }
+
+        // Toggle cancelled column
+        const cancelledCol = document.getElementById("slip-col-cancelled");
+        cancelledCol.style.display = isPartial ? "" : "none";
+
+        // Update tfoot colspan
+        document.getElementById("slip-tfoot").querySelector("td:first-child").colSpan = isPartial ? 6 : 5;
+
+        // Table rows
+        const cancelledCell = isPartial
+          ? `<td class="text-center fw-bold" style="color:#dc2626;background:#fef2f2">${cancelled} ชิ้น</td>`
+          : `<td style="display:none"></td>`;
+
+        document.getElementById("slip-items-body").innerHTML = `
+          <tr>
+            <td><code>${order.sku || "-"}</code></td>
+            <td><strong>${order.product_name || "ไม่ระบุสินค้า"}</strong></td>
+            <td class="text-center">${ordered} ชิ้น</td>
+            <td class="text-center fw-bold text-success">${received} ชิ้น</td>
+            ${cancelledCell}
+            <td class="text-end">${money(unitCost)}</td>
+            <td class="text-end fw-bold">${money(totalAmount)}</td>
+          </tr>
+          ${isPartial ? `
+          <tr style="background:#fef2f2">
+            <td colspan="${isPartial ? 7 : 6}" class="small py-2" style="color:#991b1b">
+              ยกเลิกค้างรับ ${cancelled} ชิ้น · มูลค่าที่ไม่ได้รับเข้าสต็อก: ${money(cancelled * unitCost)}
+              <span class="ms-2 badge" style="background:#dc2626">ปิดยอดค้างรับแล้ว</span>
+            </td>
+          </tr>` : ''}
+        `;
+
+        document.getElementById("slip-total-amount").textContent = money(totalAmount);
+
+        // Notes
+        const notesContainer = document.getElementById("slip-notes-container");
+        if (order.notes) {
+          notesContainer.classList.remove("d-none");
+          document.getElementById("slip-notes").textContent = order.notes;
+        } else {
+          notesContainer.classList.add("d-none");
+        }
+
+        document.getElementById("slip-modal").removeAttribute("hidden");
+      }
+
+      function printSlip() {
+        const content = document.getElementById('slip-printable-area').innerHTML;
+        const win = window.open('', '_blank', 'width=800,height=600');
+        win.document.write(`
+          <!DOCTYPE html>
+          <html lang="th">
+          <head>
+            <meta charset="UTF-8" />
+            <title>ใบรับสินค้าเข้าคลัง</title>
+            <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" />
+            <style>
+              body { font-family: 'Sarabun', sans-serif; padding: 24px; color: #000; }
+              @page { margin: 16mm; }
+              @media print { body { padding: 0; } }
+              .brand-dot { display:inline-block; width:10px; height:10px; border-radius:50%; background:#6366f1; margin-right:2px; }
+            </style>
+          </head>
+          <body>
+            ${content}
+            <script>window.onload = function(){ window.print(); window.onafterprint = function(){ window.close(); }; }<\/script>
+          </body>
+          </html>
+        `);
+        win.document.close();
+      }
+
+      function closeSlipModal() {
+        document.getElementById("slip-modal").setAttribute("hidden", "");
+      }
+
+      function logout() {
+        fetch("/api/logout", { method: "POST" }).then(() =>
+          window.location.replace("/login.html"),
+        );
+      }
+
+      window.addEventListener("pageshow", (event) => {
+        if (event.persisted) window.location.reload();
+      });
+      document.addEventListener("keydown", (event) => {
+        if (event.key === "Escape") {
+          closeReceiveModal();
+          closeSlipModal();
+        }
+      });
+      checkAuth();
+    </script>
+  </body>
+</html>

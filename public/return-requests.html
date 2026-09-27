@@ -1,0 +1,181 @@
+<!doctype html>
+<html lang="th">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Stationery Depot | Return Requests</title>
+    <link
+      rel="icon"
+      href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><rect width=%22100%22 height=%22100%22 rx=%2220%22 fill=%22%23087f8c%22/><path d=%22M25 35L50 20L75 35L50 50L25 35Z M25 35V65L50 80V50 M75 35V65L50 80%22 stroke=%22white%22 stroke-width=%226%22 fill=%22none%22/></svg>"
+    />
+    <link
+      href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="/styles.css" />
+    <script src="/formatters.js"></script>
+    <script src="/dialog.js"></script>
+  </head>
+  <body style="visibility:hidden" class="bg-light">
+    <nav class="navbar navbar-dark mb-4">
+      <div class="container">
+        <a href="/index.html" class="navbar-brand text-decoration-none d-flex align-items-center gap-2">
+          <span class="brand-dot"></span>
+          <span class="shop-name-text">Stationery Depot</span>
+          <span style="color: #e2e8f0; font-size: 0.85em; font-weight: 500;" class="ms-1">| Return Requests</span>
+        </a>
+        <div class="navbar-actions text-white d-flex flex-wrap gap-2">
+          <a href="/pos.html" class="nav-link-btn">Point of Sale</a>
+          <a href="/index.html" class="nav-link-btn">Inventory</a>
+          <a href="/stocktake.html" class="nav-link-btn">Stocktake</a>
+        </div>
+        <div class="navbar-account text-white d-flex align-items-center gap-2">
+          <span>User: <strong id="user-display">loading...</strong></span
+          ><button onclick="logout()" class="btn btn-outline-light btn-sm">
+            Sign out
+          </button>
+        </div>
+      </div>
+    </nav>
+    <main class="container page-enter return-requests-page">
+      <section class="report-hero mb-4">
+        <div>
+          <div class="text-uppercase small opacity-75">Approval workspace</div>
+          <h1>คำขอคืนสินค้า</h1>
+          <p class="mb-0">ตรวจสอบและอนุมัติรายการคืนจากพนักงานขาย</p>
+        </div>
+        <div class="report-icon">↩</div>
+      </section>
+      <section class="card border-0 shadow-sm mb-5">
+        <div
+          class="card-header bg-white d-flex justify-content-between align-items-center py-3"
+        >
+          <div>
+            <h5 class="mb-1">รายการรออนุมัติ</h5>
+            <small class="text-muted" id="request-status">กำลังโหลด...</small>
+          </div>
+          <button class="btn btn-light border" onclick="loadRequests()">
+            รีเฟรช
+          </button>
+        </div>
+        <div class="table-responsive">
+          <table class="table align-middle mb-0">
+            <thead class="table-light">
+              <tr>
+                <th>คำขอ</th>
+                <th>บิล</th>
+                <th>รายการ</th>
+                <th>เหตุผล</th>
+                <th>ผู้ขอ</th>
+                <th>เวลา</th>
+                <th class="text-end">จัดการ</th>
+              </tr>
+            </thead>
+            <tbody id="request-list"></tbody>
+          </table>
+        </div>
+      </section>
+    </main>
+    <script>
+      async function checkAuth() {
+        const response = await fetch("/api/me", { cache: "no-store" });
+        const data = await response.json();
+        if (!data.loggedIn) return (window.location.replace("/login.html"));
+        if (!data.permissions?.can_manage_inventory)
+          return (window.location.replace("/pos.html"));
+        document.body.style.visibility = "visible";
+        fetch('/api/settings', { cache: 'no-store' })
+          .then((r) => r.json())
+          .then((s) => {
+            if (s.shop_name) {
+              const b = document.querySelector('.shop-name-text');
+              if (b) b.textContent = s.shop_name;
+              document.title = `${s.shop_name} | Return Requests`;
+            }
+          })
+          .catch(() => {});
+        document.getElementById("user-display").textContent =
+          `${data.user.username} (${data.user.role})`;
+        loadRequests();
+        window.setInterval(loadRequests, 30000);
+      }
+      async function loadRequests() {
+        const response = await fetch("/api/sale-return-requests", {
+          cache: "no-store",
+        });
+        const requests = await response.json();
+        if (!response.ok)
+          return appDialog.alert(requests.message || "โหลดคำขอไม่สำเร็จ");
+        document.getElementById("request-status").textContent =
+          `${requests.length} คำขอที่รออนุมัติ`;
+        document.getElementById("request-list").innerHTML = requests.length
+          ? requests
+              .map((request) => {
+                const items = Array.isArray(request.items) ? request.items : [];
+                return `<tr><td>#${request.request_id}</td><td><strong>#${request.sale_id}</strong></td><td>${items.map((item) => `<div><strong>${item.product_name || "ไม่พบสินค้า"}</strong><small class="d-block text-muted">${item.sku || "-"} · ${item.quantity} ชิ้น</small></div>`).join("")}</td><td>${request.reason}</td><td>${request.requested_by}</td><td><small>${new Date(request.created_at).toLocaleString("th-TH")}</small></td><td class="text-end"><button class="btn btn-sm btn-success me-1" onclick="approveRequest(${request.request_id})">อนุมัติ</button><button class="btn btn-sm btn-outline-danger" onclick="rejectRequest(${request.request_id})">ไม่อนุมัติ</button></td></tr>`;
+              })
+              .join("")
+          : '<tr class="inventory-empty-state"><td colspan="7"><strong>ไม่มีคำขอที่รออนุมัติ</strong><small>เมื่อแคชเชียร์ส่งคำขอใหม่ รายการจะแสดงที่นี่อัตโนมัติ</small></td></tr>';
+      }
+      async function approveRequest(id) {
+        if (!(await appDialog.confirm("ยืนยันอนุมัติคำขอคืนสินค้า?"))) return;
+        try {
+          const response = await fetch(
+            `/api/sale-return-requests/${id}/approve`,
+            { method: "POST" },
+          );
+          const result = await response.json();
+          await appDialog.alert(
+            result.message || "อนุมัติคำขอไม่สำเร็จ",
+            response.ok ? "อนุมัติสำเร็จ" : "อนุมัติไม่สำเร็จ",
+          );
+          if (response.ok) loadRequests();
+        } catch (error) {
+          await appDialog.alert(
+            "เชื่อมต่อระบบไม่สำเร็จ กรุณาลองใหม่อีกครั้ง",
+            "อนุมัติไม่สำเร็จ",
+          );
+        }
+      }
+      async function rejectRequest(id) {
+        const note = await appDialog.prompt(
+          "ระบุเหตุผลที่ไม่อนุมัติ",
+          "",
+          "ไม่อนุมัติคำขอ",
+          "เช่น สินค้าชำรุด หรือข้อมูลไม่ครบ",
+        );
+        if (!note) return;
+        try {
+          const response = await fetch(
+            `/api/sale-return-requests/${id}/reject`,
+            {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ note }),
+            },
+          );
+          const result = await response.json();
+          await appDialog.alert(
+            result.message || "ไม่สามารถดำเนินการได้",
+            response.ok ? "ดำเนินการแล้ว" : "ไม่สำเร็จ",
+          );
+          if (response.ok) loadRequests();
+        } catch (error) {
+          await appDialog.alert(
+            "เชื่อมต่อระบบไม่สำเร็จ กรุณาลองใหม่อีกครั้ง",
+            "ไม่สำเร็จ",
+          );
+        }
+      }
+      function logout() {
+        fetch("/api/logout", { method: "POST" }).then(() =>
+          window.location.replace("/login.html"),
+        );
+      }
+      window.addEventListener("pageshow", (event) => {
+        if (event.persisted) window.location.reload();
+      });
+      checkAuth();
+    </script>
+  </body>
+</html>

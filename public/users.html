@@ -1,0 +1,1637 @@
+<!doctype html>
+<html lang="th">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Stationery Depot | User & Role Management</title>
+    <link
+      rel="icon"
+      href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><rect width=%22100%22 height=%22100%22 rx=%2220%22 fill=%22%23087f8c%22/><path d=%22M25 35L50 20L75 35L50 50L25 35Z M25 35V65L50 80V50 M75 35V65L50 80%22 stroke=%22white%22 stroke-width=%226%22 fill=%22none%22/></svg>"
+    />
+    <link
+      href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="/styles.css" />
+    <script src="/formatters.js"></script>
+    <style>
+      .top-bar {
+        background-color: #17243a;
+        color: white;
+        padding: 12px 20px;
+      }
+      .card-custom {
+        border: none;
+        border-radius: 8px;
+        box-shadow: 0 10px 28px rgba(23, 36, 58, 0.06);
+      }
+      .badge-admin {
+        background-color: #dc3545;
+      }
+      .badge-manager {
+        background-color: #fd7e14;
+      }
+      .badge-staff {
+        background-color: #0dcaf0;
+        color: #000;
+      }
+      .pass-text {
+        font-family: monospace;
+        font-size: 1.05rem;
+        letter-spacing: 1px;
+      }
+      .page-enter {
+        animation: page-enter 0.55s ease both;
+      }
+      .role-card {
+        animation: card-rise 0.4s ease both;
+        transition:
+          transform 0.2s ease,
+          box-shadow 0.2s ease;
+      }
+      .role-card:hover {
+        transform: translateY(-3px);
+        box-shadow: 0 12px 24px rgba(23, 36, 58, 0.1);
+      }
+      .role-error {
+        color: #a33a35;
+        background: #fff1f0;
+        border: 1px solid #f2c3bf;
+        border-radius: 8px;
+        padding: 10px 12px;
+      }
+      @keyframes page-enter {
+        from {
+          opacity: 0;
+          transform: translateY(12px);
+        }
+        to {
+          opacity: 1;
+          transform: translateY(0);
+        }
+      }
+      @keyframes card-rise {
+        from {
+          opacity: 0;
+          transform: translateY(8px);
+        }
+        to {
+          opacity: 1;
+          transform: translateY(0);
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <!-- Header -->
+    <nav class="navbar navbar-dark mb-4">
+      <div class="container-fluid px-4">
+        <a href="/index.html" class="navbar-brand text-decoration-none d-flex align-items-center gap-2">
+          <span class="brand-dot"></span>
+          <span class="shop-name-text">Stationery Depot</span>
+          <span style="color: #e2e8f0; font-size: 0.85em; font-weight: 500;" class="ms-1">| Staff Management</span>
+        </a>
+        <div class="navbar-actions text-white">
+          <a id="inventory-nav-link" href="/index.html" class="nav-link-btn"
+            >Inventory</a
+          >
+          <a id="purchasing-nav-link" href="/purchasing.html" class="nav-link-btn"
+            >Purchasing</a
+          >
+          <a id="receiving-nav-link" href="/receiving.html" class="nav-link-btn"
+            >Receiving
+            <span id="pending-receiving-badge" class="nav-count-badge d-none"></span
+          ></a>
+          <a id="sales-nav-link" href="/sales.html" class="nav-link-btn"
+            >Sales Reports</a
+          >
+          <a id="pos-nav-link" href="/pos.html" class="nav-link-btn"
+            >Point of Sale</a
+          >
+        </div>
+        <div class="navbar-account text-white d-flex align-items-center flex-wrap gap-2">
+          <span>User: <strong id="currentUserDisplay">loading...</strong></span>
+          <button onclick="logout()" class="btn btn-outline-light btn-sm">
+            Sign out
+          </button>
+        </div>
+      </div>
+    </nav>
+
+    <div class="container-fluid px-4 page-enter">
+      <div class="row g-4">
+        <!-- ฟอร์มเพิ่มผู้ใช้งาน -->
+        <div class="col-md-4">
+          <div class="card card-custom p-3">
+            <h6 class="fw-bold mb-3" id="formTitle">เพิ่มผู้ใช้งานใหม่</h6>
+            <form id="userForm">
+              <div class="mb-3">
+                <label class="form-label">รหัสผู้ใช้ (User ID)</label>
+                <input
+                  type="number"
+                  class="form-control"
+                  id="newUserId"
+                  min="1"
+                  placeholder="เช่น 3"
+                  required
+                />
+                <small class="text-muted" id="userIdHelp"
+                  >กำหนดเลข ID ที่ไม่ซ้ำกับผู้ใช้เดิม</small
+                >
+              </div>
+
+              <div class="mb-3">
+                <label class="form-label">ชื่อผู้ใช้ (Username)</label>
+                <input
+                  type="text"
+                  class="form-control"
+                  id="username"
+                  required
+                />
+              </div>
+
+              <div class="row g-2 mb-3">
+                <div class="col-sm-6">
+                  <label class="form-label">ชื่อจริง</label>
+                  <input
+                    type="text"
+                    class="form-control"
+                    id="first_name"
+                    required
+                  />
+                </div>
+                <div class="col-sm-6">
+                  <label class="form-label">นามสกุล</label>
+                  <input
+                    type="text"
+                    class="form-control"
+                    id="last_name"
+                    required
+                  />
+                </div>
+              </div>
+
+              <div class="mb-3">
+                <label class="form-label">รหัสผ่าน (Password)</label>
+                <input
+                  type="password"
+                  class="form-control"
+                  id="password"
+                  placeholder="ตั้งรหัสผ่านใหม่..."
+                />
+              </div>
+
+              <div class="mb-3">
+                <label class="form-label">สิทธิ์การใช้งาน (Role)</label>
+                <select class="form-select" id="role" required></select>
+              </div>
+
+              <button
+                type="submit"
+                class="btn btn-success w-100"
+                id="btnSubmit"
+              >
+                เพิ่มผู้ใช้
+              </button>
+            </form>
+          </div>
+        </div>
+
+        <!-- ตารางรายชื่อผู้ใช้งาน -->
+        <div class="col-md-8">
+          <div class="card card-custom p-3">
+            <div
+              class="d-flex justify-content-between align-items-center gap-2 flex-wrap mb-3"
+            >
+              <h6 class="fw-bold mb-0">รายชื่อผู้ใช้ทั้งหมด</h6>
+              <input
+                id="user-search"
+                class="form-control form-control-sm user-search"
+                type="search"
+                placeholder="ค้นหาชื่อผู้ใช้หรือ Role"
+                autocomplete="off"
+              />
+            </div>
+            <div class="table-responsive">
+              <table class="table table-hover align-middle">
+                <thead class="table-light">
+                  <tr>
+                    <th style="width: 8%">ID</th>
+                    <th style="width: 22%">ชื่อผู้ใช้</th>
+                    <th style="width: 28%">ชื่อ - นามสกุล</th>
+                    <th style="width: 30%">สิทธิ์ (Role)</th>
+                    <th style="width: 30%; text-align: right">จัดการ</th>
+                  </tr>
+                </thead>
+                <tbody id="userTableBody">
+                  <!-- โหลดข้อมูลจาก API -->
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card card-custom p-3 mt-4 mb-5">
+        <div class="d-flex justify-content-between align-items-center mb-3">
+          <h6 class="fw-bold mb-0" id="roleFormTitle">จัดการ Role</h6>
+          <button
+            class="btn btn-outline-primary btn-sm"
+            type="button"
+            onclick="resetRoleForm()"
+          >
+            เพิ่ม Role ใหม่
+          </button>
+        </div>
+        <form id="roleForm" class="row g-2 align-items-end">
+          <input type="hidden" id="editRoleName" />
+          <div class="col-md-2">
+            <label class="form-label">ชื่อ Role</label
+            ><input
+              class="form-control"
+              id="roleName"
+              pattern="[A-Za-z][A-Za-z0-9_-]{1,19}"
+              required
+            />
+          </div>
+          <div class="col-md-2">
+            <button class="btn btn-primary w-100">บันทึก Role</button>
+          </div>
+        </form>
+        <small class="text-muted d-block mt-2"
+          >สร้าง Role ก่อน แล้วกด “แก้ไข”
+          ที่การ์ดเพื่อกำหนดสิทธิ์การใช้งาน</small
+        >
+        <div id="roleStatus" class="role-error d-none mt-2"></div>
+        <div id="roleList" class="row g-2 mt-2"></div>
+      </div>
+
+      <div class="card card-custom p-3 mb-5">
+        <div class="d-flex justify-content-between align-items-center mb-3">
+          <div>
+            <h6 class="fw-bold mb-1 d-flex align-items-center gap-2">
+              <span class="text-primary d-inline-flex align-items-center justify-content-center bg-primary-subtle rounded-2 p-1">
+                <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+              </span>
+              ประวัติกิจกรรมผู้ใช้งาน (Audit Trail)
+            </h6>
+            <small class="text-muted"
+              >ตรวจสอบประวัติการเข้าสู่ระบบ การขาย การคืนสินค้า และการเปลี่ยนแปลงสิทธิ์เรียลไทม์</small
+            >
+          </div>
+          <div class="d-flex gap-2">
+            <button
+              id="open-audit-filter"
+              class="btn btn-outline-primary btn-sm text-nowrap"
+              type="button"
+              onclick="openAuditFilter()"
+            >
+              ตัวกรอง
+              <span
+                id="audit-filter-count"
+                class="badge text-bg-primary ms-1 d-none"
+                >0</span
+              >
+            </button>
+            <button
+              class="btn btn-outline-primary btn-sm"
+              type="button"
+              onclick="loadAuditLogs()"
+            >
+              รีเฟรช
+            </button>
+            <button
+              class="btn btn-outline-secondary btn-sm"
+              type="button"
+              onclick="exportAuditCsv()"
+            >
+              ส่งออก CSV
+            </button>
+          </div>
+        </div>
+        <div
+          id="audit-filter-summary"
+          class="audit-filter-summary"
+          role="status"
+          aria-live="polite"
+        ></div>
+        <div class="table-responsive">
+          <table class="table table-hover align-middle mb-0">
+            <thead class="table-light">
+              <tr>
+                <th>เวลา</th>
+                <th>ผู้ทำรายการ</th>
+                <th>กิจกรรม</th>
+                <th>รายการ</th>
+                <th>รายละเอียด</th>
+              </tr>
+            </thead>
+            <tbody id="audit-log-body"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- ─── Shop Profile Settings ─────────────────────────────── -->
+    <div class="container-fluid px-4 mb-5">
+      <div class="card card-custom p-4">
+        <div class="d-flex align-items-start gap-3 mb-4">
+          <span class="text-primary d-inline-flex align-items-center justify-content-center bg-primary-subtle rounded-2 p-2">
+            <svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>
+              <polyline points="9 22 9 12 15 12 15 22"/>
+            </svg>
+          </span>
+          <div>
+            <h6 class="fw-bold mb-1">ข้อมูลร้านค้า (Shop Profile)</h6>
+            <small class="text-muted">ข้อมูลที่แสดงบนใบเสร็จและใบรับสินค้าเข้าคลัง เฉพาะ Admin เท่านั้น</small>
+          </div>
+        </div>
+
+        <form id="shop-settings-form" onsubmit="saveShopSettings(event)" novalidate>
+          <div class="row g-3">
+            <div class="col-md-6">
+              <label class="form-label fw-semibold" for="ss-shop-name">ชื่อร้านค้า <span class="text-danger">*</span></label>
+              <input id="ss-shop-name" class="form-control" type="text" maxlength="160" placeholder="เช่น Stationery Depot" required />
+            </div>
+            <div class="col-md-6">
+              <label class="form-label fw-semibold" for="ss-tax-id">เลขประจำตัวผู้เสียภาษี (Tax ID)</label>
+              <input id="ss-tax-id" class="form-control" type="text" maxlength="40" placeholder="เช่น 0-1055-61000-12-1" />
+            </div>
+            <div class="col-md-8">
+              <label class="form-label fw-semibold" for="ss-address">ที่อยู่</label>
+              <textarea id="ss-address" class="form-control" rows="2" maxlength="400" placeholder="ที่อยู่ร้านค้าสำหรับแสดงบนเอกสาร"></textarea>
+            </div>
+            <div class="col-md-4">
+              <label class="form-label fw-semibold" for="ss-phone">เบอร์โทรศัพท์</label>
+              <input id="ss-phone" class="form-control" type="text" maxlength="40" placeholder="เช่น 02-XXX-XXXX" />
+            </div>
+          </div>
+
+          <div id="ss-status" class="mt-3 d-none"></div>
+
+          <div class="d-flex gap-2 mt-4">
+            <button type="submit" class="btn btn-primary px-4" id="ss-save-btn">
+              บันทึกข้อมูล
+            </button>
+            <button type="button" class="btn btn-light border px-4" onclick="loadShopSettings()">
+              รีเซ็ต
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+    <dialog
+      id="audit-filter-dialog"
+      class="audit-filter-dialog"
+      aria-labelledby="audit-filter-title"
+    >
+      <div class="audit-filter-dialog-content">
+        <header class="audit-filter-dialog-header">
+          <h2 id="audit-filter-title" class="h5 mb-0">
+            กรองประวัติการทำรายการ
+          </h2>
+          <button
+            class="btn btn-light border"
+            type="button"
+            aria-label="ปิดตัวกรอง"
+            onclick="closeAuditFilter()"
+          >
+            ปิด
+          </button>
+        </header>
+        <div class="audit-filter-dialog-body">
+          <label class="form-label" for="audit-user-filter">ผู้ใช้งาน</label>
+          <select id="audit-user-filter" class="form-select mb-4">
+            <option value="">ทุกผู้ใช้งาน</option>
+          </select>
+          <label class="form-label" for="audit-action-filter">กิจกรรม</label>
+          <select id="audit-action-filter" class="form-select mb-4">
+            <option value="">ทุกกิจกรรม</option>
+          </select>
+          <fieldset class="mb-4">
+            <legend class="form-label">ช่วงเวลา</legend>
+            <div class="audit-period-options">
+              <label
+                ><input
+                  type="radio"
+                  name="audit-period"
+                  value="all"
+                  checked
+                /><span>ทั้งหมด</span></label
+              >
+              <label
+                ><input type="radio" name="audit-period" value="day" /><span
+                  >วัน</span
+                ></label
+              >
+              <label
+                ><input type="radio" name="audit-period" value="month" /><span
+                  >เดือน</span
+                ></label
+              >
+              <label
+                ><input type="radio" name="audit-period" value="year" /><span
+                  >ปี</span
+                ></label
+              >
+            </div>
+          </fieldset>
+          <label
+            id="audit-date-label"
+            class="form-label d-none"
+            for="audit-date-day"
+            >วันที่</label
+          >
+          <input id="audit-date-day" class="form-control d-none" type="date" />
+          <input
+            id="audit-date-month"
+            class="form-control d-none"
+            type="month"
+            aria-label="เลือกเดือน"
+          />
+          <select
+            id="audit-date-year"
+            class="form-select d-none"
+            aria-label="เลือกปี"
+          ></select>
+        </div>
+        <footer class="audit-filter-dialog-footer">
+          <button
+            class="btn btn-light border"
+            type="button"
+            onclick="clearAuditFilters()"
+          >
+            ล้างตัวกรอง
+          </button>
+          <div class="d-flex gap-2">
+            <button
+              class="btn btn-outline-secondary"
+              type="button"
+              onclick="applyAuditFilters(true)"
+            >
+              ส่งออก CSV
+            </button>
+            <button
+              class="btn btn-primary"
+              type="button"
+              onclick="applyAuditFilters(false)"
+            >
+              ใช้ตัวกรอง
+            </button>
+          </div>
+        </footer>
+      </div>
+    </dialog>
+
+    <div
+      id="edit-user-modal"
+      class="receive-modal"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="edit-user-title"
+      hidden
+    >
+      <div class="receive-modal-backdrop" onclick="closeEditUser()"></div>
+      <section class="receive-modal-card">
+        <button
+          class="receive-modal-close"
+          type="button"
+          aria-label="ปิดหน้าต่าง"
+          onclick="closeEditUser()"
+        >
+          ×
+        </button>
+        <div class="receive-modal-kicker">USER PROFILE</div>
+        <h2 id="edit-user-title">แก้ไขข้อมูลผู้ใช้</h2>
+        <form id="edit-user-form" class="mt-3">
+          <input type="hidden" id="edit-user-id" />
+          <div class="mb-3">
+            <label class="form-label" for="edit-username">ชื่อผู้ใช้</label>
+            <input id="edit-username" class="form-control" required />
+          </div>
+          <div class="row g-2 mb-3">
+            <div class="col-sm-6">
+              <label class="form-label" for="edit-first-name">ชื่อจริง</label>
+              <input id="edit-first-name" class="form-control" required />
+            </div>
+            <div class="col-sm-6">
+              <label class="form-label" for="edit-last-name">นามสกุล</label>
+              <input id="edit-last-name" class="form-control" required />
+            </div>
+          </div>
+          <div class="mb-3">
+            <label class="form-label" for="edit-password">รหัสผ่านใหม่</label>
+            <input
+              id="edit-password"
+              type="password"
+              class="form-control"
+              placeholder="เว้นว่างหากไม่เปลี่ยน"
+            />
+          </div>
+          <div class="mb-4">
+            <label class="form-label" for="edit-role">สิทธิ์การใช้งาน</label>
+            <select id="edit-role" class="form-select" required></select>
+          </div>
+          <div class="receive-modal-actions">
+            <button
+              class="btn btn-light border"
+              type="button"
+              onclick="closeEditUser()"
+            >
+              ยกเลิก
+            </button>
+            <button id="save-edit-user" class="btn btn-primary" type="submit">
+              บันทึกการแก้ไข
+            </button>
+          </div>
+        </form>
+      </section>
+    </div>
+    <div
+      id="toast-region"
+      class="toast-region"
+      aria-live="polite"
+      aria-atomic="true"
+    ></div>
+
+    <div
+      id="delete-confirm-modal"
+      class="receive-modal"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="delete-confirm-title"
+      aria-describedby="delete-confirm-copy"
+      hidden
+    >
+      <div class="receive-modal-backdrop" onclick="closeDeleteModal()"></div>
+      <section class="receive-modal-card delete-confirm-card">
+        <button
+          class="receive-modal-close"
+          type="button"
+          aria-label="ปิดหน้าต่าง"
+          onclick="closeDeleteModal()"
+        >
+          ×
+        </button>
+        <div class="receive-modal-icon delete-confirm-icon">!</div>
+        <div class="receive-modal-kicker delete-confirm-kicker">
+          DELETE ITEM
+        </div>
+        <h2 id="delete-confirm-title">ยืนยันการลบ</h2>
+        <p id="delete-confirm-copy" class="receive-modal-copy">
+          การลบรายการนี้ไม่สามารถเรียกคืนได้
+        </p>
+        <div class="delete-confirm-summary">
+          <span>รายการที่จะลบ</span>
+          <strong id="delete-confirm-name"></strong>
+        </div>
+        <div class="receive-modal-actions">
+          <button
+            class="btn btn-light border"
+            type="button"
+            onclick="closeDeleteModal()"
+          >
+            ยกเลิก
+          </button>
+          <button
+            id="confirm-delete-button"
+            class="btn btn-danger"
+            type="button"
+            onclick="confirmDelete()"
+          >
+            ยืนยันการลบ
+          </button>
+        </div>
+      </section>
+    </div>
+
+    <script>
+      let usersData = [];
+      let rolesData = [];
+      let auditLogsData = [];
+      let auditFilters = { action: "", user_id: "", period: "all", date: "" };
+      let auditFilterOptions = [];
+      let auditLogsFingerprint = "";
+      let pendingDelete = null;
+      let currentUserId = null;
+      let shopSettingsData = null;
+      const auditActionLabels = {
+        "checkout.completed": "ขายสินค้า",
+        "settings.updated": "แก้ไขข้อมูลร้านค้า",
+        "sale.cancelled": "ยกเลิกบิล/คืนสินค้า",
+        "sale.return_requested": "ส่งคำขอคืนสินค้า",
+        "sale.return_approved": "อนุมัติคืนสินค้า",
+        "sale.return_rejected": "ไม่อนุมัติคำขอคืนสินค้า",
+        "sale.items_returned": "คืนสินค้าเข้าสต็อก",
+        "product.created": "เพิ่มสินค้า",
+        "product.updated": "แก้ไขสินค้า",
+        "product.deleted": "ลบสินค้า",
+        "product.delete_requested": "ส่งคำขอลบสินค้า",
+        "product.delete_rejected": "ไม่อนุมัติคำขอลบสินค้า",
+        "stocktake.requested": "ส่งผลตรวจนับสต็อก",
+        "stocktake.rejected": "ไม่อนุมัติผลตรวจนับสต็อก",
+        "stocktake.session_created": "เริ่มรอบตรวจนับ",
+        "stocktake.session_submitted": "ส่งรอบตรวจนับ",
+        "stocktake.session_approved": "อนุมัติรอบตรวจนับ",
+        "stocktake.session_rejected": "ไม่อนุมัติรอบตรวจนับ",
+        "stocktake.session_cancelled": "ยกเลิกรอบตรวจนับ",
+        "stocktake.recount_requested": "ส่งรายการกลับให้นับใหม่",
+        "stock.restocked": "เติมสต็อก",
+        "stock.counted": "ตรวจนับสต็อก",
+        "stock.reconciled": "ปรับยอดสต็อกให้ตรงกับล็อต",
+        "purchase.created": "สร้างคำสั่งซื้อ",
+        "purchase.received": "รับสินค้าเข้าคลัง (ครบ)",
+        "purchase.partially_received": "รับสินค้าเข้าคลัง (บางส่วน)",
+        "purchase.cancelled_remaining": "ปิดยอดสินค้าค้างส่ง",
+        "role.created": "เพิ่ม Role",
+        "role.updated": "แก้ไข Role",
+        "role.deleted": "ลบ Role",
+        "user.created": "เพิ่มผู้ใช้",
+        "user.updated": "แก้ไขผู้ใช้",
+        "user.deleted": "ลบผู้ใช้",
+      };
+      const auditEntityLabels = {
+        product: "สินค้า",
+        product_delete_request: "คำขอลบสินค้า",
+        stocktake_session: "รอบตรวจนับ",
+        purchase_order: "คำสั่งซื้อ",
+        sale: "บิลขาย",
+        sale_return_request: "คำขอคืนสินค้า",
+        user: "ผู้ใช้",
+        role: "Role",
+        shop_settings: "ตั้งค่าร้านค้า",
+      };
+
+      // เช็กสถานะ Login เมื่อเปิดหน้า
+      async function checkAuth() {
+        const res = await fetch("/api/me");
+        const data = await res.json();
+        if (!data.loggedIn) {
+          window.location.replace("/login.html");
+        } else if (!data.permissions?.can_manage_users) {
+          window.location.replace("/pos.html");
+        } else {
+          document.body.style.visibility = 'visible';
+          if (!data.permissions?.can_manage_inventory) {
+            document.getElementById("inventory-nav-link").style.display =
+              "none";
+          }
+          if (!data.permissions?.can_use_pos) {
+            document.getElementById("pos-nav-link").style.display = "none";
+          }
+          if (!data.permissions?.can_manage_purchasing) {
+            document.getElementById("purchasing-nav-link").style.display =
+              "none";
+            document.getElementById("receiving-nav-link").style.display =
+              "none";
+          }
+          if (!data.permissions?.can_view_sales) {
+            document.getElementById("sales-nav-link").style.display = "none";
+          }
+          document.getElementById("currentUserDisplay").innerText =
+            `User: ${data.user.username} (${data.user.role})`;
+          currentUserId = Number(data.user.id);
+          await loadRoles();
+          loadUsers();
+          loadAuditLogs();
+          loadShopSettings();
+          loadPendingReceivingBadge();
+          window.setInterval(loadAuditLogs, 30000);
+          window.setInterval(loadPendingReceivingBadge, 30000);
+        }
+      }
+
+      function loadPendingReceivingBadge() {
+        return fetch("/api/purchase-orders?status=pending", {
+          cache: "no-store",
+        })
+          .then((res) => (res.ok ? res.json() : []))
+          .then((orders) => {
+            const badge = document.getElementById("pending-receiving-badge");
+            if (!badge) return;
+            badge.textContent = orders.length;
+            badge.classList.toggle("d-none", orders.length === 0);
+          });
+      }
+
+      async function loadShopSettings() {
+        try {
+          const res = await fetch('/api/settings', { cache: 'no-store' });
+          if (!res.ok) return;
+          const data = await res.json();
+          shopSettingsData = data;
+          document.getElementById('ss-shop-name').value = data.shop_name || '';
+          document.getElementById('ss-tax-id').value    = data.tax_id    || '';
+          document.getElementById('ss-address').value   = data.address   || '';
+          document.getElementById('ss-phone').value     = data.phone     || '';
+          if (data.shop_name) {
+            const brandSpan = document.querySelector('.shop-name-text') || document.querySelector('.navbar-brand span:nth-child(2)');
+            if (brandSpan) brandSpan.textContent = data.shop_name;
+            document.title = `${data.shop_name} | Staff Management`;
+          }
+        } catch (err) {
+          console.warn('Could not load shop settings:', err);
+        }
+      }
+
+      async function saveShopSettings(event) {
+        event.preventDefault();
+        const btn    = document.getElementById('ss-save-btn');
+        const status = document.getElementById('ss-status');
+        const shop_name = document.getElementById('ss-shop-name').value.trim();
+        const tax_id    = document.getElementById('ss-tax-id').value.trim();
+        const address   = document.getElementById('ss-address').value.trim();
+        const phone     = document.getElementById('ss-phone').value.trim();
+        if (!shop_name) {
+          status.className = 'mt-3 alert alert-danger';
+          status.textContent = 'กรุณากรอกชื่อร้านค้า';
+          return;
+        }
+        btn.disabled = true;
+        btn.textContent = 'กำลังบันทึก...';
+        status.className = 'mt-3 d-none';
+        try {
+          const res = await fetch('/api/settings', {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ shop_name, tax_id, address, phone }),
+          });
+          const result = await res.json();
+          if (!res.ok) throw new Error(result.message || 'เกิดข้อผิดพลาด');
+          shopSettingsData = { shop_name, tax_id, address, phone };
+          status.className = 'mt-3 alert alert-success';
+          status.textContent = result.message || 'บันทึกข้อมูลร้านค้าสำเร็จ';
+          const brandSpan = document.querySelector('.shop-name-text') || document.querySelector('.navbar-brand span:nth-child(2)');
+          if (brandSpan) brandSpan.textContent = shop_name;
+          document.title = `${shop_name} | Staff Management`;
+          setTimeout(() => { status.className = 'mt-3 d-none'; }, 4000);
+        } catch (err) {
+          status.className = 'mt-3 alert alert-danger';
+          status.textContent = err.message;
+        } finally {
+          btn.disabled = false;
+          btn.textContent = 'บันทึกข้อมูล';
+        }
+      }
+
+      async function loadAuditLogs() {
+        const tbody = document.getElementById("audit-log-body");
+        try {
+          const params = new URLSearchParams({
+            action: auditFilters.action,
+            period: auditFilters.period,
+            date: auditFilters.date,
+          });
+          if (auditFilters.user_id) {
+            if (auditFilters.user_id.startsWith("name:")) {
+              params.set("username", auditFilters.user_id.replace("name:", ""));
+            } else {
+              params.set("user_id", auditFilters.user_id);
+            }
+          }
+          const res = await fetch(`/api/audit-logs?${params}`, {
+            cache: "no-store",
+          });
+          const logs = await res.json();
+          if (!res.ok) throw new Error(logs.message || "โหลดประวัติไม่สำเร็จ");
+          const newData = collapseStocktakeSessionLogs(logs);
+          // คำนวณ fingerprint ของข้อมูลใหม่ เพื่อตรวจว่าเปลี่ยนจริงไหม
+          const newFingerprint = JSON.stringify(
+            newData.map((l) => `${l.id}|${l.created_at}`)
+          );
+          const dataChanged = newFingerprint !== auditLogsFingerprint;
+          auditLogsData = newData;
+          auditLogsFingerprint = newFingerprint;
+          auditFilterOptions = [
+            ...new Set([
+              ...auditFilterOptions,
+              ...auditLogsData.map((log) => log.action),
+            ]),
+          ].sort();
+          populateAuditActionOptions();
+          populateAuditUserOptions();
+          // render เฉพาะเมื่อข้อมูลเปลี่ยน หรือเรียกโดย user โดยตรง
+          if (dataChanged) renderAuditLogs();
+          return true;
+        } catch (error) {
+          tbody.replaceChildren();
+          const row = tbody.insertRow();
+          const cell = row.insertCell();
+          cell.colSpan = 5;
+          cell.className = "text-center text-danger py-4";
+          cell.textContent = error.message;
+          return false;
+        }
+      }
+
+      function populateAuditActionOptions() {
+        const select = document.getElementById("audit-action-filter");
+        const selected = select.value || auditFilters.action;
+        select.replaceChildren();
+        const all = document.createElement("option");
+        all.value = "";
+        all.textContent = "ทุกกิจกรรม";
+        select.append(all);
+        for (const action of auditFilterOptions) {
+          const option = document.createElement("option");
+          option.value = action;
+          option.textContent = auditActionLabels[action] || action;
+          select.append(option);
+        }
+        select.value = selected;
+      }
+
+      function populateAuditUserOptions() {
+        const select = document.getElementById("audit-user-filter");
+        if (!select) return;
+        const selected = select.value || auditFilters.user_id;
+        select.replaceChildren();
+        const all = document.createElement("option");
+        all.value = "";
+        all.textContent = "ทุกผู้ใช้งาน";
+        select.append(all);
+
+        const userMap = new Map();
+        for (const u of usersData) {
+          const label = u.first_name
+            ? `${u.username} (${u.first_name} ${u.last_name || ""})`.trim()
+            : `${u.username} (${u.role})`;
+          userMap.set(String(u.user_id), label);
+        }
+        for (const log of auditLogsData) {
+          if (
+            log.username &&
+            !Array.from(userMap.values()).some((l) => l.startsWith(log.username))
+          ) {
+            userMap.set(`name:${log.username}`, log.username);
+          }
+        }
+        for (const [key, label] of userMap) {
+          const option = document.createElement("option");
+          option.value = key;
+          option.textContent = label;
+          select.append(option);
+        }
+        select.value = selected;
+      }
+
+      function openAuditFilter() {
+        populateAuditUserOptions();
+        document.getElementById("audit-user-filter").value =
+          auditFilters.user_id;
+        document.getElementById("audit-action-filter").value =
+          auditFilters.action;
+        document.querySelector(
+          `input[name="audit-period"][value="${auditFilters.period}"]`,
+        ).checked = true;
+        document.getElementById("audit-date-day").value =
+          auditFilters.period === "day" ? auditFilters.date : "";
+        document.getElementById("audit-date-month").value =
+          auditFilters.period === "month" ? auditFilters.date : "";
+        populateAuditYearOptions();
+        document.getElementById("audit-date-year").value =
+          auditFilters.period === "year" ? auditFilters.date : "";
+        updateAuditDateInput();
+        document.getElementById("audit-filter-dialog").showModal();
+      }
+
+      function closeAuditFilter() {
+        document.getElementById("audit-filter-dialog").close();
+      }
+
+      function populateAuditYearOptions() {
+        const select = document.getElementById("audit-date-year");
+        const currentYear = new Date().getFullYear();
+        const years = new Set([String(currentYear)]);
+        for (const log of auditLogsData) {
+          years.add(String(new Date(log.created_at).getFullYear()));
+        }
+        if (auditFilters.period === "year" && auditFilters.date)
+          years.add(auditFilters.date);
+        select.replaceChildren();
+        for (const year of [...years].sort((a, b) => Number(b) - Number(a))) {
+          const option = document.createElement("option");
+          option.value = year;
+          option.textContent = year;
+          select.append(option);
+        }
+      }
+
+      function updateAuditDateInput() {
+        const period = document.querySelector(
+          'input[name="audit-period"]:checked',
+        ).value;
+        const label = document.getElementById("audit-date-label");
+        for (const id of [
+          "audit-date-day",
+          "audit-date-month",
+          "audit-date-year",
+        ]) {
+          document.getElementById(id).classList.add("d-none");
+        }
+        label.classList.toggle("d-none", period === "all");
+        if (period === "day") {
+          label.textContent = "วันที่";
+          document.getElementById("audit-date-day").classList.remove("d-none");
+        } else if (period === "month") {
+          label.textContent = "เดือน";
+          document
+            .getElementById("audit-date-month")
+            .classList.remove("d-none");
+        } else if (period === "year") {
+          label.textContent = "ปี";
+          document.getElementById("audit-date-year").classList.remove("d-none");
+        }
+      }
+
+      document
+        .querySelectorAll('input[name="audit-period"]')
+        .forEach((input) =>
+          input.addEventListener("change", updateAuditDateInput),
+        );
+
+      async function applyAuditFilters(exportCsv) {
+        const period = document.querySelector(
+          'input[name="audit-period"]:checked',
+        ).value;
+        const date =
+          period === "day"
+            ? document.getElementById("audit-date-day").value
+            : period === "month"
+              ? document.getElementById("audit-date-month").value
+              : period === "year"
+                ? document.getElementById("audit-date-year").value
+                : "";
+        if (period !== "all" && !date) {
+          return appDialog.alert(
+            "กรุณาเลือกวันที่ เดือน หรือปี",
+            "ยังไม่ได้เลือกช่วงเวลา",
+          );
+        }
+        auditFilters = {
+          action: document.getElementById("audit-action-filter").value,
+          user_id: document.getElementById("audit-user-filter").value,
+          period,
+          date,
+        };
+        const loaded = await loadAuditLogs();
+        if (!loaded) return;
+        if (exportCsv) exportAuditCsv();
+        closeAuditFilter();
+        updateAuditFilterButton();
+      }
+
+      async function clearAuditFilters() {
+        auditFilters = { action: "", user_id: "", period: "all", date: "" };
+        await loadAuditLogs();
+        updateAuditFilterButton();
+        closeAuditFilter();
+      }
+
+      function updateAuditFilterButton() {
+        const activeCount =
+          Number(Boolean(auditFilters.action)) +
+          Number(Boolean(auditFilters.user_id)) +
+          Number(auditFilters.period !== "all");
+        const badge = document.getElementById("audit-filter-count");
+        badge.textContent = activeCount;
+        badge.classList.toggle("d-none", activeCount === 0);
+      }
+
+      function collapseStocktakeSessionLogs(logs) {
+        const itemLogsBySession = new Map();
+        const approvalLogsBySession = new Map();
+        const collapsed = [];
+        for (const log of logs) {
+          const details = log.details || {};
+          if (log.action === "stock.counted" && details.sessionId != null) {
+            const sessionId = String(details.sessionId);
+            if (!itemLogsBySession.has(sessionId))
+              itemLogsBySession.set(sessionId, []);
+            itemLogsBySession.get(sessionId).push(log);
+          } else if (log.action === "stocktake.session_approved") {
+            approvalLogsBySession.set(String(log.entity_id), log);
+          } else {
+            collapsed.push(log);
+          }
+        }
+        for (const [sessionId, itemLogs] of itemLogsBySession) {
+          const approval = approvalLogsBySession.get(sessionId);
+          approvalLogsBySession.delete(sessionId);
+          const firstDetails = itemLogs[0].details || {};
+          const differences = itemLogs.map((log) =>
+            Number(log.details?.difference || 0),
+          );
+          collapsed.push({
+            ...(approval || itemLogs[0]),
+            action: "stocktake.session_approved",
+            entity_type: "stocktake_session",
+            entity_id: sessionId,
+            details: {
+              ...(approval?.details || {}),
+              title:
+                approval?.details?.title ||
+                firstDetails.sessionTitle ||
+                `รอบตรวจนับ #${sessionId}`,
+              productCount: itemLogs.length,
+              varianceCount: differences.filter(
+                (difference) => difference !== 0,
+              ).length,
+              addedUnits: differences
+                .filter((difference) => difference > 0)
+                .reduce((sum, difference) => sum + difference, 0),
+              removedUnits: differences
+                .filter((difference) => difference < 0)
+                .reduce((sum, difference) => sum + Math.abs(difference), 0),
+            },
+          });
+        }
+        collapsed.push(...approvalLogsBySession.values());
+        return collapsed.sort(
+          (first, second) =>
+            new Date(second.created_at) - new Date(first.created_at),
+        );
+      }
+
+      function renderAuditLogs() {
+        const tbody = document.getElementById("audit-log-body");
+        const logs = auditLogsData.filter(
+          (log) => !auditFilters.action || log.action === auditFilters.action,
+        );
+        const actionText = auditFilters.action
+          ? auditActionLabels[auditFilters.action] || auditFilters.action
+          : "ทุกกิจกรรม";
+        let periodText = "ทุกช่วงเวลา";
+        if (auditFilters.period === "day") {
+          periodText = new Date(
+            `${auditFilters.date}T12:00:00`,
+          ).toLocaleDateString("th-TH");
+        } else if (auditFilters.period === "month") {
+          periodText = new Date(
+            `${auditFilters.date}-01T12:00:00`,
+          ).toLocaleDateString("th-TH", { month: "long", year: "numeric" });
+        } else if (auditFilters.period === "year") {
+          periodText = new Date(
+            `${auditFilters.date}-01-01T12:00:00`,
+          ).toLocaleDateString("th-TH", { year: "numeric" });
+        }
+        document.getElementById("audit-filter-summary").textContent =
+          `กิจกรรม: ${actionText} · ช่วงเวลา: ${periodText} · ${logs.length} รายการ`;
+
+        // สร้าง rows ใหม่ใน DocumentFragment ก่อน (ไม่กระทบ DOM จริง)
+        const fragment = document.createDocumentFragment();
+        if (!logs.length) {
+          const row = document.createElement("tr");
+          const cell = document.createElement("td");
+          cell.colSpan = 5;
+          cell.className = "text-center text-muted py-4";
+          cell.textContent = "ยังไม่มีประวัติการทำรายการ";
+          row.appendChild(cell);
+          fragment.appendChild(row);
+        } else {
+          logs.forEach((log, index) => {
+            const row = document.createElement("tr");
+            row.style.animation = `audit-row-in 200ms ease both`;
+            row.style.animationDelay = `${Math.min(index * 18, 300)}ms`;
+            [
+              new Date(log.created_at).toLocaleString("th-TH"),
+              log.username || "ระบบ",
+              auditActionLabels[log.action] || log.action,
+              log.entity_type === "shop_settings"
+                ? "ตั้งค่าร้านค้า"
+                : log.entity_id
+                  ? `${auditEntityLabels[log.entity_type] || "รายการ"} #${log.entity_id}`
+                  : "-",
+              formatAuditDetails(log),
+            ].forEach((value) => {
+              const cell = document.createElement("td");
+              cell.textContent = value;
+              row.appendChild(cell);
+            });
+            fragment.appendChild(row);
+          });
+        }
+
+        // Fade out tbody เบาๆ แล้วค่อย swap เนื้อหา
+        tbody.style.transition = "opacity 120ms ease";
+        tbody.style.opacity = "0";
+        requestAnimationFrame(() => {
+          setTimeout(() => {
+            tbody.replaceChildren(fragment);
+            tbody.style.opacity = "1";
+          }, 120);
+        });
+      }
+
+      function formatAuditDetails(log) {
+        const details = log.details || {};
+        if (log.action === "checkout.completed") {
+          return `ขาย ${details.itemCount || 0} รายการ · ${details.totalQuantity || 0} ชิ้น · ยอดรวม ${formatMoney(details.totalAmount)}`;
+        }
+        if (log.action === "sale.cancelled") {
+          return `คืนสินค้า ${details.itemCount || 0} รายการ · ยอดบิล ${formatMoney(details.totalAmount)}`;
+        }
+        if (log.action === "sale.return_requested") {
+          const items = Array.isArray(details.items) ? details.items : [];
+          const quantity = items.reduce(
+            (total, item) => total + Number(item.quantity || 0),
+            0,
+          );
+          return `ขอคืนสินค้า ${quantity} ชิ้น · เหตุผล: ${details.reason || "ไม่ระบุ"} · คำขอ #${details.requestId || log.entity_id || "-"}`;
+        }
+        if (
+          log.action === "sale.return_approved" ||
+          log.action === "sale.items_returned"
+        ) {
+          const status =
+            details.status === "returned" ? "คืนครบแล้ว" : "คืนบางส่วน";
+          return `${status} · คืนสินค้า ${details.returnQuantity || 0} ชิ้น · มูลค่า ${formatMoney(details.returnAmount)}`;
+        }
+        if (log.action === "sale.return_rejected") {
+          return `เหตุผลที่ไม่อนุมัติ: ${details.note || "ไม่ระบุ"}`;
+        }
+        if (log.action === "product.updated") {
+          const stockChanged = details.previousStock !== details.currentStock;
+          return stockChanged
+            ? `${details.productName || "สินค้า"} · สต็อก ${details.previousStock} → ${details.currentStock} ชิ้น${details.stockReason ? ` · ${details.stockReason}` : ""}`
+            : `${details.productName || "สินค้า"} · แก้ไขข้อมูลสินค้า`;
+        }
+        if (log.action === "product.created") {
+          return `${details.productName || "สินค้าใหม่"} · SKU ${details.sku || "-"}`;
+        }
+        if (log.action === "product.delete_requested") {
+          return `ขออนุมัติลบสินค้า “${details.productName || "สินค้า"}” · SKU ${details.sku || "-"} · เหตุผล: ${details.reason || "ไม่ระบุ"}`;
+        }
+        if (log.action === "product.deleted") {
+          if (details.product) {
+            const product = details.product;
+            const history = product.history || {};
+            return `ลบสินค้า “${product.product_name || "สินค้า"}” (SKU ${product.sku || "-"}) ออกจากแคตตาล็อก · คงประวัติขาย ${history.sale_items || 0} รายการ`;
+          }
+          return `${details.productName || "สินค้า"} · นำออกจากรายการ${details.deletedAs === "permanent" ? "ถาวร" : ""}`;
+        }
+        if (log.action === "product.delete_rejected") {
+          return `ไม่อนุมัติคำขอลบสินค้า · เหตุผล: ${details.note || "ไม่ระบุ"}`;
+        }
+        if (log.action === "stock.restocked") {
+          return `เติมสินค้า ${details.quantity || 0} ชิ้น`;
+        }
+        if (log.action === "stocktake.requested") {
+          return `${details.productName || "สินค้า"} · ยอดเดิม ${details.previousStock} ชิ้น · นับได้ ${details.countedStock} ชิ้น · ส่งให้ผู้มีสิทธิ์อนุมัติ${details.note ? ` · หมายเหตุ: ${details.note}` : ""}`;
+        }
+        if (log.action === "stocktake.session_created") {
+          return `${details.title || "รอบตรวจนับ"} · บันทึกสินค้า ${details.productCount || 0} รายการ`;
+        }
+        if (log.action === "stocktake.session_submitted") {
+          return `ส่ง ${details.title || "รอบตรวจนับ"} ให้ผู้มีสิทธิ์ตรวจสอบ`;
+        }
+        if (log.action === "stocktake.session_approved") {
+          return `อนุมัติ ${details.title || "รอบตรวจนับ"} · ${details.productCount || 0} รายการ · มีส่วนต่าง ${details.varianceCount || 0} · เพิ่ม ${details.addedUnits || 0} ชิ้น · ลด ${details.removedUnits || 0} ชิ้น`;
+        }
+        if (log.action === "stocktake.session_rejected") {
+          return `ไม่อนุมัติ ${details.title || "รอบตรวจนับ"} · เหตุผล: ${details.note || "ไม่ระบุ"}`;
+        }
+        if (log.action === "stocktake.session_cancelled") {
+          return `ยกเลิก ${details.title || "รอบตรวจนับ"}`;
+        }
+        if (log.action === "stocktake.recount_requested") {
+          return `ส่ง ${details.products?.join(", ") || "บางรายการ"} กลับให้นับใหม่`;
+        }
+        if (log.action === "stock.counted") {
+          const difference = Number(details.difference || 0);
+          const differenceText =
+            difference > 0
+              ? `เพิ่ม ${difference} ชิ้น`
+              : difference < 0
+                ? `ลด ${Math.abs(difference)} ชิ้น`
+                : "ยอดตรงกับเดิม";
+          return `ตรวจนับ ${details.productName || "สินค้า"} · ก่อนนับ ${details.previousStock} ชิ้น · นับได้ ${details.countedStock} ชิ้น · ${differenceText}${details.note ? ` · หมายเหตุ: ${details.note}` : ""}`;
+        }
+        if (log.action === "stock.reconciled") {
+          return `ปรับ ${details.productName || "สินค้า"} จาก ${details.previousStock} เป็น ${details.correctedStock} ชิ้น ให้ตรงกับยอดตามล็อต`;
+        }
+        if (log.action === "stocktake.rejected") {
+          return `ไม่อนุมัติผลตรวจนับ ${details.productName || "สินค้า"} · เหตุผล: ${details.note || "ไม่ระบุ"}`;
+        }
+        if (log.action === "purchase.created") {
+          return `สั่ง ${details.productName || "สินค้า"} ${details.quantity || 0} ชิ้น · ซัพพลายเออร์ ${details.supplierName || "ไม่ระบุ"}${details.documentNo ? ` · เอกสาร ${details.documentNo}` : ""}`;
+        }
+        if (log.action === "purchase.received") {
+          const qty = details.receivedThisSession !== undefined
+            ? details.receivedThisSession
+            : (details.itemCount !== undefined ? details.itemCount : null);
+          const qtyText = qty !== null ? ` · รับเข้า ${qty} ชิ้น` : "";
+          return `รับสินค้าครบถ้วนจาก ${details.supplierName || "ซัพพลายเออร์"}${qtyText}${details.documentNo ? ` · เอกสาร ${details.documentNo}` : ""}`;
+        }
+        if (log.action === "purchase.partially_received") {
+          const qty = details.receivedThisSession !== undefined ? details.receivedThisSession : 0;
+          return `รับสินค้าบางส่วน (${qty} ชิ้น) จาก ${details.supplierName || "ซัพพลายเออร์"}${details.documentNo ? ` · เอกสาร ${details.documentNo}` : ""} · ยังมียอดค้างส่งอยู่`;
+        }
+        if (log.action === "purchase.cancelled_remaining") {
+          return `ปิดยอดสินค้าค้างส่งจากซัพพลายเออร์ ${details.supplierName || "ซัพพลายเออร์"} (สินค้าที่ยังไม่ได้ส่งถูกยกเลิก)`;
+        }
+        if (log.action === "user.created") {
+          return `${details.firstName || ""} ${details.lastName || ""} (${details.username || "ผู้ใช้"}) · Role ${details.role || "-"}`.trim();
+        }
+        if (log.action === "user.updated") {
+          if (!Object.hasOwn(details, "changes")) {
+            return `แก้ไขข้อมูล ${details.firstName || ""} ${details.lastName || ""} (${details.username || "ผู้ใช้"}) · รายการเก่าไม่มีข้อมูลก่อนแก้ไข`.trim();
+          }
+          const fieldLabels = {
+            username: "ชื่อผู้ใช้",
+            firstName: "ชื่อ",
+            lastName: "นามสกุล",
+            role: "สิทธิ์",
+            password: "รหัสผ่าน",
+          };
+          const roleLabels = {
+            admin: "ผู้ดูแลระบบ",
+            manager: "ผู้จัดการ",
+            inventory: "คลังสินค้า",
+            staff: "พนักงาน",
+            cashier: "แคชเชียร์",
+          };
+          const changedFields = Object.entries(details.changes).map(
+            ([field, change]) => {
+              const label = fieldLabels[field] || field;
+              if (field === "password") return `${label}: เปลี่ยนแล้ว`;
+              const oldValue =
+                field === "role"
+                  ? roleLabels[change.from] || change.from
+                  : change.from;
+              const newValue =
+                field === "role"
+                  ? roleLabels[change.to] || change.to
+                  : change.to;
+              return `${label}: ${oldValue || "(ว่าง)"} → ${newValue || "(ว่าง)"}`;
+            },
+          );
+          return changedFields.length
+            ? changedFields.join(" · ")
+            : `แก้ไขข้อมูล ${details.firstName || ""} ${details.lastName || ""} (${details.username || "ผู้ใช้"}) · ไม่มีส่วนที่เปลี่ยนแปลง`.trim();
+        }
+        if (log.action === "user.deleted") {
+          return `ลบ ${details.firstName || ""} ${details.lastName || ""} (${details.username || "ผู้ใช้"}) · Role ${details.role || "-"}`.trim();
+        }
+        if (log.action === "role.updated") {
+          return `แก้ไข Role${details.previousName ? ` เดิมคือ ${details.previousName}` : ""}`;
+        }
+        if (log.action === "role.created") {
+          return `เพิ่ม Role ${details.roleName || log.entity_id || "ใหม่"}`;
+        }
+        if (log.action === "role.deleted") {
+          return `ลบ Role ${details.roleName || log.entity_id || ""}`;
+        }
+        if (log.action === "settings.updated") {
+          if (details.changes && Object.keys(details.changes).length) {
+            const fieldLabels = {
+              shop_name: "ชื่อร้าน",
+              tax_id: "เลขประจำตัวผู้เสียภาษี",
+              phone: "เบอร์โทร",
+              address: "ที่อยู่",
+            };
+            const changed = Object.entries(details.changes).map(
+              ([field, change]) => {
+                const label = fieldLabels[field] || field;
+                return `${label}: ${change.from || "(ว่าง)"} → ${change.to || "(ว่าง)"}`;
+              },
+            );
+            if (changed.length) return changed.join(" · ");
+          }
+          const parts = [];
+          if (details.shop_name) parts.push(`ชื่อร้าน: ${details.shop_name}`);
+          if (details.tax_id) parts.push(`เลขผู้เสียภาษี: ${details.tax_id}`);
+          if (details.phone) parts.push(`เบอร์โทร: ${details.phone}`);
+          if (details.address) parts.push(`ที่อยู่: ${details.address}`);
+          return parts.length ? parts.join(" · ") : "แก้ไขข้อมูลร้านค้า";
+        }
+        return Object.keys(details).length
+          ? Object.entries(details)
+              .map(([key, value]) => `${key}: ${value}`)
+              .join(" · ")
+          : "-";
+      }
+
+      function exportAuditCsv() {
+        const rows = auditLogsData.map((log) => [
+          new Date(log.created_at).toLocaleString("th-TH"),
+          log.username || "ระบบ",
+          auditActionLabels[log.action] || log.action,
+          log.entity_id
+            ? `${auditEntityLabels[log.entity_type] || "รายการ"} #${log.entity_id}`
+            : "",
+          formatAuditDetails(log),
+        ]);
+        if (!rows.length) return;
+        const csv = [
+          ["เวลา", "ผู้ทำรายการ", "กิจกรรม", "รหัสรายการ", "รายละเอียด"],
+          ...rows,
+        ]
+          .map((row) =>
+            row
+              .map((value) => `"${String(value).replace(/"/g, '""')}"`)
+              .join(","),
+          )
+          .join("\n");
+        const link = document.createElement("a");
+        link.href = URL.createObjectURL(
+          new Blob(["\ufeff" + csv], { type: "text/csv;charset=utf-8" }),
+        );
+        const exportPeriod =
+          auditFilters.period === "all"
+            ? "all-time"
+            : `${auditFilters.period}-${auditFilters.date}`;
+        const exportAction = (auditFilters.action || "all-activities").replace(
+          /[^a-zA-Z0-9_-]/g,
+          "-",
+        );
+        link.download = `audit-log-${exportAction}-${exportPeriod}-${new Date().toISOString().slice(0, 10)}.csv`;
+        link.click();
+        URL.revokeObjectURL(link.href);
+      }
+
+      async function loadRoles() {
+        const status = document.getElementById("roleStatus");
+        try {
+          const res = await fetch("/api/roles", { cache: "no-store" });
+          const result = await res.json();
+          if (!res.ok)
+            throw new Error(result.message || "โหลดรายการ role ไม่สำเร็จ");
+          rolesData = result;
+          status.classList.add("d-none");
+        } catch (error) {
+          status.textContent = `${error.message} กรุณารีสตาร์ท server แล้วกดโหลดหน้าใหม่`;
+          status.classList.remove("d-none");
+          return;
+        }
+        document.getElementById("role").innerHTML = rolesData
+          .map(
+            (role) =>
+              `<option value="${role.role_name}">${role.role_name.toUpperCase()}</option>`,
+          )
+          .join("");
+        document.getElementById("roleList").innerHTML = rolesData
+          .map(
+            (role) =>
+              `<div class="col-md-4"><div class="border rounded-3 p-3 role-card"><div class="d-flex justify-content-between"><strong>${role.role_name.toUpperCase()}</strong><span class="text-muted">${role.user_count} ผู้ใช้</span></div><small class="d-block text-muted mb-2">${role.can_manage_inventory ? "Inventory " : ""}${role.can_manage_purchasing ? "Purchasing " : ""}${role.can_manage_users ? "Users " : ""}${role.can_use_pos ? "POS " : ""}${role.can_submit_stocktake ? "ส่งผลตรวจนับ " : ""}${role.can_view_sales ? "Sales" : ""}</small><a class="btn btn-sm btn-light" href="/role-edit.html?name=${encodeURIComponent(role.role_name)}">แก้ไข</a> <button class="btn btn-sm btn-outline-danger" onclick="deleteRole('${role.role_name}')">ลบ</button></div></div>`,
+          )
+          .join("");
+      }
+
+      document
+        .getElementById("roleForm")
+        .addEventListener("submit", async (event) => {
+          event.preventDefault();
+          const oldName = document.getElementById("editRoleName").value;
+          const body = {
+            role_name: document.getElementById("roleName").value,
+            can_manage_inventory: false,
+            can_manage_purchasing: false,
+            can_manage_users: false,
+            can_use_pos: true,
+            can_view_sales: false,
+            can_submit_stocktake: false,
+          };
+          const res = await fetch(
+            oldName ? `/api/roles/${oldName}` : "/api/roles",
+            {
+              method: oldName ? "PUT" : "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify(body),
+            },
+          );
+          const result = await res.json();
+          if (!res.ok) return showToast(result.message, "error");
+          resetRoleForm();
+          loadRoles();
+          loadUsers();
+        });
+
+      function editRole(name) {
+        window.location.href = `/role-edit.html?name=${encodeURIComponent(name)}`;
+      }
+
+      function resetRoleForm() {
+        document.getElementById("roleForm").reset();
+        document.getElementById("editRoleName").value = "";
+        document.getElementById("roleFormTitle").textContent = "จัดการ Role";
+      }
+
+      async function deleteRole(name) {
+        openDeleteModal("role", name, `Role: ${name}`);
+      }
+
+      function openDeleteModal(type, id, label) {
+        pendingDelete = { type, id };
+        document.getElementById("delete-confirm-name").textContent = label;
+        document.getElementById("delete-confirm-modal").hidden = false;
+        document.getElementById("confirm-delete-button").focus();
+      }
+
+      function closeDeleteModal() {
+        document.getElementById("delete-confirm-modal").hidden = true;
+        pendingDelete = null;
+      }
+
+      async function confirmDelete() {
+        if (!pendingDelete) return;
+
+        const { type, id } = pendingDelete;
+        const button = document.getElementById("confirm-delete-button");
+        button.disabled = true;
+        const endpoint =
+          type === "role" ? `/api/roles/${id}` : `/api/users/${id}`;
+        const res = await fetch(endpoint, { method: "DELETE" });
+        const result = await res.json();
+        button.disabled = false;
+        closeDeleteModal();
+
+        if (!res.ok) return showToast(result.message, "error");
+        showToast(result.message, "success");
+        if (type === "role") loadRoles();
+        else loadUsers();
+      }
+
+      // โหลดรายชื่อผู้ใช้
+      async function loadUsers() {
+        try {
+          const res = await fetch("/api/users");
+          if (!res.ok) throw new Error("ไม่มีสิทธิ์เข้าถึง");
+
+          usersData = await res.json();
+          renderUsers();
+        } catch (err) {
+          showToast(err.message, "error");
+        }
+      }
+
+      function renderUsers() {
+        const query = document
+          .getElementById("user-search")
+          .value.trim()
+          .toLowerCase();
+        const tbody = document.getElementById("userTableBody");
+        const filteredUsers = usersData.filter((user) =>
+          `${user.username} ${user.first_name} ${user.last_name} ${user.role}`
+            .toLowerCase()
+            .includes(query),
+        );
+        tbody.innerHTML = "";
+
+        filteredUsers.forEach((user) => {
+          let roleBadge = "badge-staff";
+          if (user.role.toLowerCase() === "admin") roleBadge = "badge-admin";
+          else if (["manager", "inventory"].includes(user.role.toLowerCase()))
+            roleBadge = "badge-manager";
+          const userActions = user.is_protected
+            ? user.user_id === currentUserId
+              ? `<button class="btn btn-warning btn-sm me-1" onclick="editUser(${user.user_id})">แก้ไขตัวเอง</button><span class="badge text-bg-light border">บัญชีหลัก</span>`
+              : '<span class="badge text-bg-light border">บัญชีหลัก · ป้องกัน</span>'
+            : `<button class="btn btn-warning btn-sm me-1" onclick="editUser(${user.user_id})">แก้ไข</button><button class="btn btn-outline-danger btn-sm user-delete-button" data-user-id="${user.user_id}">ลบ</button>`;
+
+          tbody.innerHTML += `
+            <tr>
+              <td>${user.user_id}</td>
+              <td class="fw-bold">${user.username}${user.is_protected ? ' <span class="badge text-bg-light border">บัญชีหลัก</span>' : ""}</td>
+              <td>${user.first_name || "-"} ${user.last_name || ""}</td>
+              <td><span class="badge ${roleBadge}">${user.role.toUpperCase()}</span></td>
+              <td class="text-end">
+                ${userActions}
+              </td>
+            </tr>
+          `;
+        });
+        tbody.querySelectorAll(".user-delete-button").forEach((button) => {
+          button.addEventListener("click", () =>
+            deleteUser(Number(button.dataset.userId)),
+          );
+        });
+      }
+
+      document
+        .getElementById("user-search")
+        .addEventListener("input", renderUsers);
+
+      // ฟอร์มเพิ่มผู้ใช้
+      document
+        .getElementById("userForm")
+        .addEventListener("submit", async (e) => {
+          e.preventDefault();
+          const userId = document.getElementById("newUserId").value;
+          const username = document.getElementById("username").value;
+          const firstName = document.getElementById("first_name").value;
+          const lastName = document.getElementById("last_name").value;
+          const password = document.getElementById("password").value;
+          const role = document.getElementById("role").value;
+          const res = await fetch("/api/users", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              user_id: userId,
+              username,
+              first_name: firstName,
+              last_name: lastName,
+              password,
+              role,
+            }),
+          });
+
+          const result = await res.json();
+          if (res.ok) {
+            showToast(result.message, "success");
+            document.getElementById("userForm").reset();
+            loadUsers();
+          } else {
+            showToast(result.message || "เกิดข้อผิดพลาด", "error");
+          }
+        });
+
+      // เปิด modal แก้ไขผู้ใช้
+      function editUser(id) {
+        const user = usersData.find((u) => u.user_id === id);
+        if (!user) return;
+        document.getElementById("edit-user-id").value = user.user_id;
+        document.getElementById("edit-username").value = user.username;
+        document.getElementById("edit-first-name").value =
+          user.first_name || "";
+        document.getElementById("edit-last-name").value = user.last_name || "";
+        document.getElementById("edit-password").value = "";
+        document.getElementById("edit-role").innerHTML =
+          document.getElementById("role").innerHTML;
+        document.getElementById("edit-role").value = user.role.toLowerCase();
+        document.getElementById("edit-user-modal").hidden = false;
+        document.getElementById("edit-username").focus();
+      }
+
+      function closeEditUser() {
+        document.getElementById("edit-user-modal").hidden = true;
+      }
+
+      document
+        .getElementById("edit-user-form")
+        .addEventListener("submit", async (event) => {
+          event.preventDefault();
+          const button = document.getElementById("save-edit-user");
+          const password = document.getElementById("edit-password").value;
+          button.disabled = true;
+          const body = {
+            username: document.getElementById("edit-username").value,
+            first_name: document.getElementById("edit-first-name").value,
+            last_name: document.getElementById("edit-last-name").value,
+            role: document.getElementById("edit-role").value,
+          };
+          if (password) body.password = password;
+          const response = await fetch(
+            `/api/users/${document.getElementById("edit-user-id").value}`,
+            {
+              method: "PUT",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify(body),
+            },
+          );
+          const result = await response.json();
+          button.disabled = false;
+          if (!response.ok)
+            return showToast(result.message || "เกิดข้อผิดพลาด", "error");
+          closeEditUser();
+          showToast(result.message, "success");
+          loadUsers();
+        });
+
+      // ลบผู้ใช้
+      async function deleteUser(id) {
+        const user = usersData.find((item) => item.user_id === id);
+        const label = user ? `ผู้ใช้: ${user.username}` : `User ID: ${id}`;
+        openDeleteModal("user", id, label);
+      }
+
+      // ออกจากระบบ
+      async function logout() {
+        await fetch("/api/logout", { method: "POST" });
+        window.location.replace("/login.html");
+      }
+
+      function showToast(message, type = "success") {
+        const toast = document.createElement("div");
+        toast.className = `app-toast ${type}`;
+        toast.innerHTML = `<span>${type === "success" ? "✓" : "!"}</span><strong>${message}</strong>`;
+        document.getElementById("toast-region").appendChild(toast);
+        window.setTimeout(() => toast.remove(), 3600);
+      }
+
+      document.addEventListener("keydown", (event) => {
+        if (event.key === "Escape" && pendingDelete) closeDeleteModal();
+      });
+
+      window.addEventListener("pageshow", (event) => {
+        if (event.persisted) window.location.reload();
+      });
+      document.addEventListener("keydown", (event) => {
+        if (event.key === "Escape") closeEditUser();
+      });
+
+      checkAuth();
+    </script>
+  </body>
+</html>

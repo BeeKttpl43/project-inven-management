@@ -1,0 +1,15 @@
+# Environment variables - ห้าม commit เด็ดขาด
+.env
+
+# Dependencies
+node_modules/
+
+# Database backups - ไฟล์ขนาดใหญ่ ไม่ควรอยู่ใน Git
+backups/
+
+# macOS
+.DS_Store
+
+# Logs
+*.log
+npm-debug.log*

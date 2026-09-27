@@ -1,0 +1,223 @@
+<!doctype html>
+<html lang="th">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Stationery Depot | แก้ไข Role</title>
+    <link
+      rel="icon"
+      href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><rect width=%22100%22 height=%22100%22 rx=%2220%22 fill=%22%23087f8c%22/><path d=%22M25 35L50 20L75 35L50 50L25 35Z M25 35V65L50 80V50 M75 35V65L50 80%22 stroke=%22white%22 stroke-width=%226%22 fill=%22none%22/></svg>"
+    />
+    <link
+      href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body style="visibility:hidden" class="bg-light">
+    <nav class="navbar navbar-dark mb-4">
+      <div class="container">
+        <a href="/index.html" class="navbar-brand text-decoration-none d-flex align-items-center gap-2">
+          <span class="brand-dot"></span>
+          <span class="shop-name-text">Stationery Depot</span>
+          <span style="color: #e2e8f0; font-size: 0.85em; font-weight: 500;" class="ms-1">| Role Editor</span>
+        </a>
+        <div class="navbar-account text-white d-flex align-items-center flex-wrap gap-2">
+          <span>User: <strong id="user-display">loading...</strong></span>
+          <button onclick="logout()" class="btn btn-outline-light btn-sm">
+            Sign out
+          </button>
+        </div>
+      </div>
+    </nav>
+
+    <main class="container page-enter pb-5">
+      <div
+        class="d-flex justify-content-between align-items-center gap-3 mb-4 flex-wrap"
+      >
+        <div>
+          <div class="text-uppercase small text-muted">Access control</div>
+          <h1 class="h2 mb-1">Edit Role Permissions</h1>
+          <p class="text-muted mb-0">Configure access for this role</p>
+        </div>
+        <a href="/users.html" class="btn btn-light border"
+          >Back to User Management</a
+        >
+      </div>
+
+      <div id="page-status" class="alert d-none" role="status"></div>
+      <section class="card border-0 shadow-sm">
+        <div class="card-header bg-white py-3">
+          <h5 class="mb-1" id="role-heading">Loading role...</h5>
+          <small class="text-muted"
+            >Select the permissions available to users in this role</small
+          >
+        </div>
+        <div class="card-body">
+          <form id="role-form">
+            <div class="mb-4">
+              <label class="form-label" for="role-name">Role Name</label>
+              <input id="role-name" class="form-control" readonly />
+            </div>
+            <div class="role-permission-grid">
+              <label class="permission-option">
+                <input type="checkbox" id="can_manage_inventory" />
+                <span
+                  ><strong>Inventory Management</strong
+                  ><small>Add, edit, and manage products</small></span
+                >
+              </label>
+              <label class="permission-option">
+                <input type="checkbox" id="can_manage_purchasing" />
+                <span
+                  ><strong>Purchasing Access</strong
+                  ><small>Create purchase orders and receive stock</small></span
+                >
+              </label>
+              <label class="permission-option">
+                <input type="checkbox" id="can_manage_users" />
+                <span
+                  ><strong>User Management</strong
+                  ><small>Add users and manage roles</small></span
+                >
+              </label>
+              <label class="permission-option">
+                <input type="checkbox" id="can_use_pos" />
+                <span
+                  ><strong>Point of Sale Access</strong
+                  ><small>Sell products and deduct stock</small></span
+                >
+              </label>
+              <label class="permission-option">
+                <input type="checkbox" id="can_submit_stocktake" />
+                <span
+                  ><strong>Submit Stocktake</strong
+                  ><small
+                    >Submit counted quantities for inventory approval</small
+                  ></span
+                >
+              </label>
+              <label class="permission-option">
+                <input type="checkbox" id="can_view_sales" />
+                <span
+                  ><strong>Sales Reports Access</strong
+                  ><small>View sales reports and history</small></span
+                >
+              </label>
+            </div>
+            <div class="d-flex justify-content-end gap-2 border-top pt-4 mt-4">
+              <a href="/users.html" class="btn btn-light border">Cancel</a>
+              <button
+                id="save-button"
+                class="btn btn-primary px-4"
+                type="submit"
+              >
+                Save Permissions
+              </button>
+            </div>
+          </form>
+        </div>
+      </section>
+    </main>
+
+    <script>
+      const roleName = new URLSearchParams(window.location.search).get("name");
+      const permissionIds = [
+        "can_manage_inventory",
+        "can_manage_purchasing",
+        "can_manage_users",
+        "can_use_pos",
+        "can_submit_stocktake",
+        "can_view_sales",
+      ];
+      let role = null;
+
+      async function checkAuth() {
+        const meResponse = await fetch("/api/me", { cache: "no-store" });
+        const me = await meResponse.json();
+        if (!me.loggedIn) return (window.location.replace("/login.html"));
+        if (!me.permissions?.can_manage_users)
+          return (window.location.replace("/pos.html"));
+        document.body.style.visibility = "visible";
+        fetch('/api/settings', { cache: 'no-store' })
+          .then((r) => r.json())
+          .then((s) => {
+            if (s.shop_name) {
+              const b = document.querySelector('.shop-name-text');
+              if (b) b.textContent = s.shop_name;
+              document.title = `${s.shop_name} | Role Editor`;
+            }
+          })
+          .catch(() => {});
+        document.getElementById("user-display").textContent =
+          `${me.user.username} (${me.user.role})`;
+        await loadRole();
+      }
+
+      async function loadRole() {
+        const response = await fetch("/api/roles", { cache: "no-store" });
+        const roles = await response.json();
+        role = roles.find(
+          (item) =>
+            item.role_name.toLowerCase() === String(roleName).toLowerCase(),
+        );
+        if (!response.ok || !role) {
+          showStatus("ไม่พบ Role ที่ต้องการแก้ไข", "danger");
+          document.getElementById("role-form").hidden = true;
+          return;
+        }
+        document.getElementById("role-heading").textContent =
+          `Role: ${role.role_name.toUpperCase()}`;
+        document.getElementById("role-name").value =
+          role.role_name.toUpperCase();
+        permissionIds.forEach((id) => {
+          document.getElementById(id).checked = Boolean(role[id]);
+        });
+      }
+
+      document
+        .getElementById("role-form")
+        .addEventListener("submit", async (event) => {
+          event.preventDefault();
+          const button = document.getElementById("save-button");
+          button.disabled = true;
+          const body = Object.fromEntries(
+            permissionIds.map((id) => [
+              id,
+              document.getElementById(id).checked,
+            ]),
+          );
+          const response = await fetch(
+            `/api/roles/${encodeURIComponent(role.role_name)}`,
+            {
+              method: "PUT",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ role_name: role.role_name, ...body }),
+            },
+          );
+          const result = await response.json();
+          button.disabled = false;
+          if (!response.ok) return showStatus(result.message, "danger");
+          role = result;
+          showStatus("Role permissions saved", "success");
+        });
+
+      function showStatus(message, type) {
+        const status = document.getElementById("page-status");
+        status.className = `alert alert-${type}`;
+        status.textContent = message;
+      }
+
+      function logout() {
+        fetch("/api/logout", { method: "POST" }).then(() =>
+          window.location.replace("/login.html"),
+        );
+      }
+
+      window.addEventListener("pageshow", (event) => {
+        if (event.persisted) window.location.reload();
+      });
+      checkAuth();
+    </script>
+  </body>
+</html>
