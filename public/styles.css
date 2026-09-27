@@ -60,7 +60,12 @@ body {
     auto,
     auto;
   color: var(--ink);
-  font-family: "Plus Jakarta Sans", "DM Sans", system-ui, -apple-system, sans-serif;
+  font-family:
+    "Plus Jakarta Sans",
+    "DM Sans",
+    system-ui,
+    -apple-system,
+    sans-serif;
   min-height: 100vh;
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
@@ -96,16 +101,34 @@ body.bg-light {
   z-index: 0;
   opacity: 0.7;
   background:
-    radial-gradient(circle at 20% 30%, rgba(11, 104, 115, 0.7) 0%, transparent 50%),
-    radial-gradient(circle at 80% 70%, rgba(16, 185, 129, 0.4) 0%, transparent 50%),
-    radial-gradient(circle at 50% 50%, rgba(15, 122, 135, 0.45) 0%, transparent 60%);
+    radial-gradient(
+      circle at 20% 30%,
+      rgba(11, 104, 115, 0.7) 0%,
+      transparent 50%
+    ),
+    radial-gradient(
+      circle at 80% 70%,
+      rgba(16, 185, 129, 0.4) 0%,
+      transparent 50%
+    ),
+    radial-gradient(
+      circle at 50% 50%,
+      rgba(15, 122, 135, 0.45) 0%,
+      transparent 60%
+    );
   filter: blur(90px);
   animation: aurora-flow 20s ease-in-out infinite alternate;
 }
 @keyframes aurora-flow {
-  0% { transform: rotate(0deg) scale(1); }
-  50% { transform: rotate(180deg) scale(1.18); }
-  100% { transform: rotate(360deg) scale(1); }
+  0% {
+    transform: rotate(0deg) scale(1);
+  }
+  50% {
+    transform: rotate(180deg) scale(1.18);
+  }
+  100% {
+    transform: rotate(360deg) scale(1);
+  }
 }
 #particle-canvas {
   position: absolute;
@@ -129,8 +152,14 @@ body.bg-light {
   animation: grid-pulse 8s ease-in-out infinite alternate;
 }
 @keyframes grid-pulse {
-  0% { opacity: 0.35; transform: scale(1); }
-  100% { opacity: 0.65; transform: scale(1.02); }
+  0% {
+    opacity: 0.35;
+    transform: scale(1);
+  }
+  100% {
+    opacity: 0.65;
+    transform: scale(1.02);
+  }
 }
 .security-badge {
   display: inline-flex;
@@ -165,8 +194,14 @@ body.bg-light {
   animation: radar-sweep 1.8s ease-out infinite;
 }
 @keyframes radar-sweep {
-  0% { transform: scale(0.5); opacity: 1; }
-  100% { transform: scale(2.6); opacity: 0; }
+  0% {
+    transform: scale(0.5);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(2.6);
+    opacity: 0;
+  }
 }
 .hologram-border {
   position: absolute;
@@ -174,13 +209,23 @@ body.bg-light {
   left: -100%;
   width: 100%;
   height: 2px;
-  background: linear-gradient(90deg, transparent, #0b6873, #a3e635, transparent);
+  background: linear-gradient(
+    90deg,
+    transparent,
+    #0b6873,
+    #a3e635,
+    transparent
+  );
   animation: border-beam 3.5s linear infinite;
   z-index: 5;
 }
 @keyframes border-beam {
-  0% { left: -100%; }
-  100% { left: 100%; }
+  0% {
+    left: -100%;
+  }
+  100% {
+    left: 100%;
+  }
 }
 .login-card {
   animation: login-card-in 0.6s cubic-bezier(0.16, 1, 0.3, 1) both;
@@ -192,7 +237,10 @@ body.bg-light {
   box-shadow:
     0 20px 40px -12px rgba(11, 104, 115, 0.2),
     0 4px 16px rgba(0, 0, 0, 0.04) !important;
-  transition: transform 0.4s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.4s ease, box-shadow 0.4s ease;
+  transition:
+    transform 0.4s cubic-bezier(0.16, 1, 0.3, 1),
+    opacity 0.4s ease,
+    box-shadow 0.4s ease;
 }
 .login-card.login-exit {
   transform: scale(0.96) translateY(6px);
@@ -202,7 +250,9 @@ body.bg-light {
 .login-brand {
   animation: login-copy-in 0.6s cubic-bezier(0.16, 1, 0.3, 1) both;
   color: white;
-  transition: opacity 0.4s ease, transform 0.4s cubic-bezier(0.16, 1, 0.3, 1);
+  transition:
+    opacity 0.4s ease,
+    transform 0.4s cubic-bezier(0.16, 1, 0.3, 1);
 }
 .login-brand.login-exit {
   transform: translateY(6px);
@@ -274,9 +324,16 @@ body.bg-light {
   animation: card-pulse-anim 0.4s ease;
 }
 @keyframes card-pulse-anim {
-  0% { transform: scale(1); }
-  50% { transform: scale(1.02); box-shadow: 0 0 0 4px rgba(11, 104, 115, 0.2) !important; }
-  100% { transform: scale(1); }
+  0% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.02);
+    box-shadow: 0 0 0 4px rgba(11, 104, 115, 0.2) !important;
+  }
+  100% {
+    transform: scale(1);
+  }
 }
 .login-shell {
   align-items: center;
@@ -296,23 +353,84 @@ body.bg-light {
 }
 .login-logo {
   align-items: center;
-  background: #ffffff;
-  border: 2px solid rgba(255, 255, 255, 0.4);
-  border-radius: 20px;
+  animation:
+    login-logo-in 0.8s 0.08s cubic-bezier(0.16, 1, 0.3, 1) both,
+    login-logo-float 5s 0.9s ease-in-out infinite;
+  background: linear-gradient(145deg, #ffffff 0%, #dff6ef 100%);
+  border: 1px solid rgba(255, 255, 255, 0.8);
+  border-radius: 28px;
   display: flex;
-  height: 84px;
+  height: 136px;
+  isolation: isolate;
   justify-content: center;
   margin-bottom: 22px;
-  width: 84px;
-  overflow: hidden;
-  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.25);
-  padding: 6px;
+  overflow: visible;
+  padding: 12px;
+  position: relative;
+  transition:
+    transform 0.35s cubic-bezier(0.16, 1, 0.3, 1),
+    box-shadow 0.35s ease;
+  width: 136px;
+  box-shadow:
+    0 22px 48px rgba(0, 0, 0, 0.3),
+    inset 0 1px 0 rgba(255, 255, 255, 0.95),
+    0 0 0 8px rgba(255, 255, 255, 0.07),
+    0 0 46px rgba(108, 224, 235, 0.22);
+}
+.login-logo::before {
+  animation: login-logo-frame 8s ease-in-out infinite alternate;
+  border: 1px solid rgba(190, 244, 248, 0.6);
+  border-radius: 36px;
+  content: "";
+  inset: -8px;
+  position: absolute;
+  transform: rotate(8deg);
+  z-index: -1;
 }
 .login-logo img {
   width: 100%;
   height: 100%;
   object-fit: contain;
-  border-radius: 14px;
+  border-radius: 18px;
+  filter: drop-shadow(0 5px 8px rgba(8, 49, 58, 0.14));
+  position: relative;
+  z-index: 1;
+}
+@keyframes login-logo-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.88);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+@keyframes login-logo-float {
+  0%,
+  100% {
+    translate: 0 0;
+  }
+  50% {
+    translate: 0 -5px;
+  }
+}
+@keyframes login-logo-frame {
+  from {
+    transform: rotate(5deg);
+  }
+  to {
+    transform: rotate(-5deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .login-logo {
+    animation: none;
+    transition: none;
+  }
+  .login-logo::before {
+    animation: none;
+  }
 }
 .navbar-logo-img {
   width: 28px;
@@ -328,53 +446,70 @@ body.bg-light {
   line-height: 0.98;
   max-width: 360px;
   margin: 12px 0 18px;
+  text-shadow:
+    0 1px 0 rgba(255, 255, 255, 0.38),
+    0 2px 0 rgba(0, 59, 66, 0.42),
+    0 4px 0 rgba(0, 59, 66, 0.32),
+    0 7px 0 rgba(0, 46, 54, 0.2),
+    0 16px 28px rgba(0, 25, 31, 0.36);
 }
 .login-brand p {
   color: rgba(255, 255, 255, 0.76);
   max-width: 330px;
 }
-.login-status {
-  align-items: center;
-  color: rgba(255, 255, 255, 0.8);
-  display: flex;
-  font-size: 0.82rem;
-  gap: 8px;
-  margin-top: 34px;
-}
-.login-status span {
-  background: #a3e635;
-  border-radius: 50%;
-  box-shadow: 0 0 0 6px rgba(163, 230, 53, 0.15);
-  height: 8px;
-  width: 8px;
-}
 .login-card {
-  animation: login-card-in 0.7s 0.1s ease both;
+  animation: login-card-in 0.7s 0.1s ease backwards;
   padding: 40px 36px !important;
   background: rgba(255, 255, 255, 0.98) !important;
   backdrop-filter: blur(20px);
   border: 1px solid rgba(255, 255, 255, 0.8) !important;
   border-radius: 24px !important;
+  position: relative;
+  transform-origin: center;
   box-shadow:
     0 24px 48px -12px rgba(11, 104, 115, 0.22),
     0 4px 16px rgba(0, 0, 0, 0.04) !important;
-  transition: transform 0.3s ease, box-shadow 0.3s ease;
+  transition:
+    transform 0.45s cubic-bezier(0.16, 1, 0.3, 1),
+    box-shadow 0.45s ease;
 }
-.login-card:hover {
+.login-card::before {
+  background: linear-gradient(
+    90deg,
+    transparent,
+    rgba(255, 255, 255, 0.95),
+    rgba(69, 190, 190, 0.38),
+    transparent
+  );
+  content: "";
+  height: 1px;
+  left: 12%;
+  opacity: 0.45;
+  pointer-events: none;
+  position: absolute;
+  right: 12%;
+  top: 0;
+  transition:
+    opacity 0.35s ease,
+    transform 0.45s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.login-card:not(.login-exit):hover,
+.login-card:not(.login-exit):focus-within {
   box-shadow:
-    0 28px 56px -12px rgba(11, 104, 115, 0.28),
-    0 6px 20px rgba(0, 0, 0, 0.05) !important;
+    0 32px 64px -16px rgba(11, 104, 115, 0.3),
+    0 10px 26px rgba(0, 0, 0, 0.07) !important;
 }
-.login-kicker {
-  color: var(--teal);
-  font-size: 0.72rem;
-  font-weight: 700;
-  letter-spacing: 0.16em;
+.login-card:not(.login-exit):hover::before,
+.login-card:not(.login-exit):focus-within::before {
+  opacity: 1;
+  transform: scaleX(1.06);
 }
 .login-card h2 {
+  font-family: "Plus Jakarta Sans", sans-serif;
   font-size: 2rem;
-  font-weight: 700;
-  margin: 6px 0 0;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  margin: 6px 0 20px;
   color: #0f172a;
 }
 .login-field-group {
@@ -589,23 +724,22 @@ body.bg-light {
   animation: shake 0.45s cubic-bezier(0.36, 0.07, 0.19, 0.97) both !important;
 }
 @keyframes shake {
-  10%, 90% { transform: translate3d(-1px, 0, 0); }
-  20%, 80% { transform: translate3d(2px, 0, 0); }
-  30%, 50%, 70% { transform: translate3d(-4px, 0, 0); }
-  40%, 60% { transform: translate3d(4px, 0, 0); }
-}
-.login-status span {
-  animation: pulse-glow 2s infinite;
-}
-@keyframes pulse-glow {
-  0% {
-    box-shadow: 0 0 0 0 rgba(163, 230, 53, 0.6);
+  10%,
+  90% {
+    transform: translate3d(-1px, 0, 0);
   }
+  20%,
+  80% {
+    transform: translate3d(2px, 0, 0);
+  }
+  30%,
+  50%,
   70% {
-    box-shadow: 0 0 0 8px rgba(163, 230, 53, 0);
+    transform: translate3d(-4px, 0, 0);
   }
-  100% {
-    box-shadow: 0 0 0 0 rgba(163, 230, 53, 0);
+  40%,
+  60% {
+    transform: translate3d(4px, 0, 0);
   }
 }
 .login-orbit {
@@ -640,11 +774,13 @@ body.bg-light {
 @keyframes login-card-in {
   from {
     opacity: 0;
-    transform: translateY(18px) scale(0.98);
+    translate: 0 18px;
+    scale: 0.98;
   }
   to {
     opacity: 1;
-    transform: translateY(0) scale(1);
+    translate: 0 0;
+    scale: 1;
   }
 }
 @keyframes orbit-drift {
@@ -670,10 +806,6 @@ body.bg-light {
   }
   .login-brand h1 {
     font-size: 2.5rem;
-  }
-  .login-status {
-    justify-content: center;
-    margin-top: 22px;
   }
 }
 h1,
@@ -3640,7 +3772,9 @@ body > .container-fluid > .row {
   display: flex;
   align-items: center;
   gap: 1rem;
-  transition: transform 0.2s ease, box-shadow 0.2s ease;
+  transition:
+    transform 0.2s ease,
+    box-shadow 0.2s ease;
 }
 .kpi-card:hover {
   transform: translateY(-2px);
@@ -3680,4 +3814,3 @@ body > .container-fluid > .row {
 .chart-container {
   min-height: 280px;
 }
-

@@ -157,15 +157,23 @@ async function ensureSalesSellerColumn() {
     ADD COLUMN IF NOT EXISTS received_at TIMESTAMPTZ,
     ADD COLUMN IF NOT EXISTS received_by INTEGER REFERENCES users(user_id) ON DELETE SET NULL
   `);
-  await pool.query(`
+  await pool
+    .query(
+      `
     ALTER TABLE purchase_orders
     DROP CONSTRAINT IF EXISTS purchase_orders_status_check
-  `).catch(() => {});
-  await pool.query(`
+  `,
+    )
+    .catch(() => {});
+  await pool
+    .query(
+      `
     ALTER TABLE purchase_orders
     ADD CONSTRAINT purchase_orders_status_check
     CHECK (status IN ('pending', 'partially_received', 'received', 'cancelled'))
-  `).catch(() => {});
+  `,
+    )
+    .catch(() => {});
   await pool.query(`
     ALTER TABLE sale_items
     ADD COLUMN IF NOT EXISTS cost_price NUMERIC(12,2) NOT NULL DEFAULT 0
@@ -379,24 +387,11 @@ pool.on("error", (err) =>
 
 const ROLE_VALUES = ["admin", "manager", "staff", "cashier", "inventory"];
 const loginAttempts = new Map();
-const LOGIN_WINDOW_MS = Number(process.env.LOGIN_WINDOW_MS) || (1 * 60 * 1000);
+const LOGIN_WINDOW_MS = Number(process.env.LOGIN_WINDOW_MS) || 1 * 60 * 1000;
 const LOGIN_MAX_ATTEMPTS = Number(process.env.LOGIN_MAX_ATTEMPTS) || 20;
 
 function loginAttemptKey(req, username) {
   return `${req.ip}:${username.toLowerCase()}`;
-}
-
-function getLoginBlockedRemainingText(key) {
-  const attempt = loginAttempts.get(key);
-  if (!attempt || !attempt.blockedUntil || attempt.blockedUntil <= Date.now()) {
-    return "";
-  }
-  const remainingSec = Math.max(1, Math.ceil((attempt.blockedUntil - Date.now()) / 1000));
-  if (remainingSec >= 60) {
-    const mins = Math.ceil(remainingSec / 60);
-    return `${mins} นาที`;
-  }
-  return `${remainingSec} วินาที`;
 }
 
 function isLoginBlocked(key) {
@@ -677,14 +672,14 @@ app.post("/api/login", async (req, res) => {
   const username = String(req.body.username || "").trim();
   const password = String(req.body.password || "");
   if (!username || !password) {
-    return res.status(400).json({ message: "กรุณากรอกชื่อผู้ใช้และรหัสผ่าน" });
+    return res
+      .status(400)
+      .json({ message: "Please enter your username and password." });
   }
   const attemptKey = loginAttemptKey(req, username);
   if (isLoginBlocked(attemptKey)) {
-    const remainingText = getLoginBlockedRemainingText(attemptKey);
-    const timeNotice = remainingText ? `กรุณารอ ${remainingText} แล้วลองใหม่` : "กรุณารอครู่หนึ่ง แล้วลองใหม่";
     return res.status(429).json({
-      message: `ลองเข้าสู่ระบบหลายครั้งเกินไป ${timeNotice}`,
+      message: "Too many sign-in attempts. Please try again in a few minutes.",
     });
   }
   try {
@@ -712,7 +707,7 @@ app.post("/api/login", async (req, res) => {
         recordLoginFailure(attemptKey);
         return res
           .status(401)
-          .json({ message: "ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง" });
+          .json({ message: "Incorrect username or password." });
       }
       req.session.user = {
         id: user.user_id,
@@ -722,15 +717,18 @@ app.post("/api/login", async (req, res) => {
         role: user.role,
       };
       loginAttempts.delete(attemptKey);
-      return res.json({ message: "เข้าสู่ระบบสำเร็จ", user: req.session.user });
+      return res.json({
+        message: "Signed in successfully.",
+        user: req.session.user,
+      });
     }
     recordLoginFailure(attemptKey);
-    return res
-      .status(401)
-      .json({ message: "ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง" });
+    return res.status(401).json({ message: "Incorrect username or password." });
   } catch (err) {
     console.error("Database Error:", err.message);
-    res.status(500).json({ message: "เกิดข้อผิดพลาดในการเข้าสู่ระบบ" });
+    res.status(500).json({
+      message: "Unable to sign in due to a server error. Please try again.",
+    });
   }
 });
 
@@ -817,7 +815,9 @@ app.get("/api/products", requireLogin, async (req, res) => {
     res.json(result.rows);
   } catch (err) {
     console.error(err);
-    res.status(500).json({ message: isProduction ? "เกิดข้อผิดพลาดภายในระบบ" : err.message });
+    res.status(500).json({
+      message: isProduction ? "เกิดข้อผิดพลาดภายในระบบ" : err.message,
+    });
   }
 });
 
@@ -840,7 +840,9 @@ app.get(
       res.json(result.rows);
     } catch (err) {
       console.error(err);
-    res.status(500).json({ message: isProduction ? "เกิดข้อผิดพลาดภายในระบบ" : err.message });
+      res.status(500).json({
+        message: isProduction ? "เกิดข้อผิดพลาดภายในระบบ" : err.message,
+      });
     }
   },
 );
@@ -895,7 +897,9 @@ app.post("/api/products", requireLogin, requireManager, async (req, res) => {
       return res.status(409).json({ message });
     }
     console.error(err);
-    res.status(500).json({ message: isProduction ? "เกิดข้อผิดพลาดภายในระบบ" : err.message });
+    res.status(500).json({
+      message: isProduction ? "เกิดข้อผิดพลาดภายในระบบ" : err.message,
+    });
   }
 });
 
@@ -920,7 +924,9 @@ app.put("/api/products/:id", requireLogin, requireManager, async (req, res) => {
     }
     if (previous.rows[0].is_deleted) {
       await client.query("ROLLBACK");
-      return res.status(409).json({ message: "สินค้านี้ถูกลบออกจากแคตตาล็อกแล้ว" });
+      return res
+        .status(409)
+        .json({ message: "สินค้านี้ถูกลบออกจากแคตตาล็อกแล้ว" });
     }
     const reconciled = await reconcileProductStock(client, id);
     const effectivePreviousStock =
@@ -1013,7 +1019,9 @@ app.put("/api/products/:id", requireLogin, requireManager, async (req, res) => {
   } catch (err) {
     await client.query("ROLLBACK");
     console.error(err);
-    res.status(500).json({ message: isProduction ? "เกิดข้อผิดพลาดภายในระบบ" : err.message });
+    res.status(500).json({
+      message: isProduction ? "เกิดข้อผิดพลาดภายในระบบ" : err.message,
+    });
   } finally {
     client.release();
   }
@@ -1044,7 +1052,9 @@ app.post(
       }
       if (product.rows[0].is_deleted) {
         await client.query("ROLLBACK");
-        return res.status(409).json({ message: "สินค้านี้ถูกลบออกจากแคตตาล็อกแล้ว" });
+        return res
+          .status(409)
+          .json({ message: "สินค้านี้ถูกลบออกจากแคตตาล็อกแล้ว" });
       }
       const pending = await client.query(
         `SELECT request_id FROM product_delete_requests
@@ -1097,7 +1107,9 @@ app.post(
           .json({ message: "สินค้านี้มีคำขอลบที่รออนุมัติอยู่แล้ว" });
       }
       console.error(err);
-    res.status(500).json({ message: isProduction ? "เกิดข้อผิดพลาดภายในระบบ" : err.message });
+      res.status(500).json({
+        message: isProduction ? "เกิดข้อผิดพลาดภายในระบบ" : err.message,
+      });
     } finally {
       client.release();
     }
@@ -1370,7 +1382,9 @@ app.patch(
       });
     } catch (err) {
       console.error(err);
-    res.status(500).json({ message: isProduction ? "เกิดข้อผิดพลาดภายในระบบ" : err.message });
+      res.status(500).json({
+        message: isProduction ? "เกิดข้อผิดพลาดภายในระบบ" : err.message,
+      });
     }
   },
 );
@@ -2109,7 +2123,9 @@ app.post(
           .json({ message: "สินค้านี้มีผลตรวจนับที่รออนุมัติอยู่แล้ว" });
       }
       console.error(err);
-    res.status(500).json({ message: isProduction ? "เกิดข้อผิดพลาดภายในระบบ" : err.message });
+      res.status(500).json({
+        message: isProduction ? "เกิดข้อผิดพลาดภายในระบบ" : err.message,
+      });
     } finally {
       client.release();
     }
@@ -2437,7 +2453,9 @@ app.patch(
     } catch (err) {
       await client.query("ROLLBACK");
       console.error(err);
-    res.status(500).json({ message: isProduction ? "เกิดข้อผิดพลาดภายในระบบ" : err.message });
+      res.status(500).json({
+        message: isProduction ? "เกิดข้อผิดพลาดภายในระบบ" : err.message,
+      });
     } finally {
       client.release();
     }
@@ -2669,7 +2687,9 @@ app.post(
     } catch (err) {
       await client.query("ROLLBACK");
       console.error(err);
-    res.status(500).json({ message: isProduction ? "เกิดข้อผิดพลาดภายในระบบ" : err.message });
+      res.status(500).json({
+        message: isProduction ? "เกิดข้อผิดพลาดภายในระบบ" : err.message,
+      });
     } finally {
       client.release();
     }
@@ -2682,7 +2702,9 @@ app.get(
   requirePurchasing,
   async (req, res) => {
     const status = String(req.query.status || "pending").toLowerCase();
-    if (!["pending", "partially_received", "received", "all"].includes(status)) {
+    if (
+      !["pending", "partially_received", "received", "all"].includes(status)
+    ) {
       return res.status(400).json({ message: "สถานะคำสั่งซื้อไม่ถูกต้อง" });
     }
     try {
@@ -2721,7 +2743,9 @@ app.get(
       res.json(rows);
     } catch (err) {
       console.error(err);
-      res.status(500).json({ message: isProduction ? "เกิดข้อผิดพลาดภายในระบบ" : err.message });
+      res.status(500).json({
+        message: isProduction ? "เกิดข้อผิดพลาดภายในระบบ" : err.message,
+      });
     }
   },
 );
@@ -2763,7 +2787,9 @@ app.get("/api/suppliers", requireLogin, requirePurchasing, async (req, res) => {
     res.json(result.rows);
   } catch (err) {
     console.error(err);
-    res.status(500).json({ message: isProduction ? "เกิดข้อผิดพลาดภายในระบบ" : err.message });
+    res.status(500).json({
+      message: isProduction ? "เกิดข้อผิดพลาดภายในระบบ" : err.message,
+    });
   }
 });
 
@@ -2904,9 +2930,9 @@ app.post(
     } catch (err) {
       await client.query("ROLLBACK");
       console.error(err);
-      res
-        .status(500)
-        .json({ message: isProduction ? "เกิดข้อผิดพลาดภายในระบบ" : err.message });
+      res.status(500).json({
+        message: isProduction ? "เกิดข้อผิดพลาดภายในระบบ" : err.message,
+      });
     } finally {
       client.release();
     }
@@ -2953,9 +2979,9 @@ app.post(
     } catch (err) {
       await client.query("ROLLBACK");
       console.error(err);
-      res
-        .status(500)
-        .json({ message: isProduction ? "เกิดข้อผิดพลาดภายในระบบ" : err.message });
+      res.status(500).json({
+        message: isProduction ? "เกิดข้อผิดพลาดภายในระบบ" : err.message,
+      });
     } finally {
       client.release();
     }
@@ -2979,7 +3005,9 @@ app.get("/api/categories", requireLogin, async (req, res) => {
     res.json(result.rows);
   } catch (err) {
     console.error(err);
-    res.status(500).json({ message: isProduction ? "เกิดข้อผิดพลาดภายในระบบ" : err.message });
+    res.status(500).json({
+      message: isProduction ? "เกิดข้อผิดพลาดภายในระบบ" : err.message,
+    });
   }
 });
 
@@ -3005,7 +3033,9 @@ app.post("/api/categories", requireLogin, requireManager, async (req, res) => {
       return res.status(409).json({ message: "รหัสหมวดหมู่ซ้ำ กรุณาลองใหม่" });
     }
     console.error(err);
-    res.status(500).json({ message: isProduction ? "เกิดข้อผิดพลาดภายในระบบ" : err.message });
+    res.status(500).json({
+      message: isProduction ? "เกิดข้อผิดพลาดภายในระบบ" : err.message,
+    });
   }
 });
 
@@ -3029,7 +3059,9 @@ app.put(
       res.json(result.rows[0]);
     } catch (err) {
       console.error(err);
-    res.status(500).json({ message: isProduction ? "เกิดข้อผิดพลาดภายในระบบ" : err.message });
+      res.status(500).json({
+        message: isProduction ? "เกิดข้อผิดพลาดภายในระบบ" : err.message,
+      });
     }
   },
 );
@@ -3079,7 +3111,9 @@ app.delete(
     } catch (err) {
       await client.query("ROLLBACK").catch(() => {});
       console.error(err);
-    res.status(500).json({ message: isProduction ? "เกิดข้อผิดพลาดภายในระบบ" : err.message });
+      res.status(500).json({
+        message: isProduction ? "เกิดข้อผิดพลาดภายในระบบ" : err.message,
+      });
     } finally {
       client.release();
     }
@@ -3778,7 +3812,9 @@ app.get("/api/sales", requireLogin, requireSalesViewer, async (req, res) => {
     res.json(result.rows);
   } catch (err) {
     console.error(err);
-    res.status(500).json({ message: isProduction ? "เกิดข้อผิดพลาดภายในระบบ" : err.message });
+    res.status(500).json({
+      message: isProduction ? "เกิดข้อผิดพลาดภายในระบบ" : err.message,
+    });
   }
 });
 
@@ -3813,7 +3849,9 @@ app.get(
       res.json(result.rows);
     } catch (err) {
       console.error(err);
-    res.status(500).json({ message: isProduction ? "เกิดข้อผิดพลาดภายในระบบ" : err.message });
+      res.status(500).json({
+        message: isProduction ? "เกิดข้อผิดพลาดภายในระบบ" : err.message,
+      });
     }
   },
 );
@@ -3845,7 +3883,9 @@ app.get(
       res.json(result.rows[0]);
     } catch (err) {
       console.error(err);
-      res.status(500).json({ message: isProduction ? "เกิดข้อผิดพลาดภายในระบบ" : err.message });
+      res.status(500).json({
+        message: isProduction ? "เกิดข้อผิดพลาดภายในระบบ" : err.message,
+      });
     }
   },
 );
@@ -3869,11 +3909,15 @@ app.get(
       `);
       res.json({
         total_purchasing_cost: Number(poRes.rows[0].total_purchasing_cost || 0),
-        current_inventory_value: Number(invRes.rows[0].current_inventory_value || 0),
+        current_inventory_value: Number(
+          invRes.rows[0].current_inventory_value || 0,
+        ),
       });
     } catch (err) {
       console.error(err);
-      res.status(500).json({ message: isProduction ? "เกิดข้อผิดพลาดภายในระบบ" : err.message });
+      res.status(500).json({
+        message: isProduction ? "เกิดข้อผิดพลาดภายในระบบ" : err.message,
+      });
     }
   },
 );
@@ -3960,7 +4004,9 @@ app.get(
       });
     } catch (err) {
       console.error("Error loading dashboard sales charts:", err);
-      res.status(500).json({ message: isProduction ? "เกิดข้อผิดพลาดภายในระบบ" : err.message });
+      res.status(500).json({
+        message: isProduction ? "เกิดข้อผิดพลาดภายในระบบ" : err.message,
+      });
     }
   },
 );
@@ -4031,7 +4077,9 @@ app.get(
       res.json(result.rows);
     } catch (err) {
       console.error(err);
-    res.status(500).json({ message: isProduction ? "เกิดข้อผิดพลาดภายในระบบ" : err.message });
+      res.status(500).json({
+        message: isProduction ? "เกิดข้อผิดพลาดภายในระบบ" : err.message,
+      });
     }
   },
 );
@@ -4074,7 +4122,9 @@ app.get(
       res.json(result.rows);
     } catch (err) {
       console.error(err);
-    res.status(500).json({ message: isProduction ? "เกิดข้อผิดพลาดภายในระบบ" : err.message });
+      res.status(500).json({
+        message: isProduction ? "เกิดข้อผิดพลาดภายในระบบ" : err.message,
+      });
     }
   },
 );
@@ -4116,7 +4166,9 @@ app.get(
       });
     } catch (err) {
       console.error(err);
-    res.status(500).json({ message: isProduction ? "เกิดข้อผิดพลาดภายในระบบ" : err.message });
+      res.status(500).json({
+        message: isProduction ? "เกิดข้อผิดพลาดภายในระบบ" : err.message,
+      });
     }
   },
 );
@@ -4136,7 +4188,9 @@ app.get("/api/stock-movements", requireLogin, async (req, res) => {
     res.json(result.rows);
   } catch (err) {
     console.error(err);
-    res.status(500).json({ message: isProduction ? "เกิดข้อผิดพลาดภายในระบบ" : err.message });
+    res.status(500).json({
+      message: isProduction ? "เกิดข้อผิดพลาดภายในระบบ" : err.message,
+    });
   }
 });
 
@@ -4233,7 +4287,9 @@ app.get("/api/users", requireLogin, requireAdmin, async (req, res) => {
   } catch (err) {
     console.error("Error fetching users:", err);
     console.error(err);
-    res.status(500).json({ message: isProduction ? "เกิดข้อผิดพลาดภายในระบบ" : err.message });
+    res.status(500).json({
+      message: isProduction ? "เกิดข้อผิดพลาดภายในระบบ" : err.message,
+    });
   }
 });
 
@@ -4250,7 +4306,9 @@ app.get("/api/roles", requireLogin, requireAdmin, async (req, res) => {
     res.json(result.rows);
   } catch (err) {
     console.error(err);
-    res.status(500).json({ message: isProduction ? "เกิดข้อผิดพลาดภายในระบบ" : err.message });
+    res.status(500).json({
+      message: isProduction ? "เกิดข้อผิดพลาดภายในระบบ" : err.message,
+    });
   }
 });
 
@@ -4307,7 +4365,9 @@ app.post("/api/roles", requireLogin, requireAdmin, async (req, res) => {
     if (err.code === "23505")
       return res.status(409).json({ message: "Role นี้มีอยู่แล้ว" });
     console.error(err);
-    res.status(500).json({ message: isProduction ? "เกิดข้อผิดพลาดภายในระบบ" : err.message });
+    res.status(500).json({
+      message: isProduction ? "เกิดข้อผิดพลาดภายในระบบ" : err.message,
+    });
   }
 });
 
@@ -4379,7 +4439,9 @@ app.put("/api/roles/:name", requireLogin, requireAdmin, async (req, res) => {
     if (err.code === "23505")
       return res.status(409).json({ message: "Role นี้มีอยู่แล้ว" });
     console.error(err);
-    res.status(500).json({ message: isProduction ? "เกิดข้อผิดพลาดภายในระบบ" : err.message });
+    res.status(500).json({
+      message: isProduction ? "เกิดข้อผิดพลาดภายในระบบ" : err.message,
+    });
   } finally {
     client.release();
   }
@@ -4413,7 +4475,9 @@ app.delete("/api/roles/:name", requireLogin, requireAdmin, async (req, res) => {
     res.json({ message: "ลบ role สำเร็จ" });
   } catch (err) {
     console.error(err);
-    res.status(500).json({ message: isProduction ? "เกิดข้อผิดพลาดภายในระบบ" : err.message });
+    res.status(500).json({
+      message: isProduction ? "เกิดข้อผิดพลาดภายในระบบ" : err.message,
+    });
   }
 });
 
@@ -4483,7 +4547,9 @@ app.post("/api/users", requireLogin, requireAdmin, async (req, res) => {
         .json({ message: "User ID หรือ Username นี้มีอยู่แล้ว" });
     }
     console.error(err);
-    res.status(500).json({ message: isProduction ? "เกิดข้อผิดพลาดภายในระบบ" : err.message });
+    res.status(500).json({
+      message: isProduction ? "เกิดข้อผิดพลาดภายในระบบ" : err.message,
+    });
   }
 });
 
@@ -4588,7 +4654,9 @@ app.put("/api/users/:id", requireLogin, requireAdmin, async (req, res) => {
       return res.status(409).json({ message: "Username นี้มีอยู่แล้ว" });
     }
     console.error(err);
-    res.status(500).json({ message: isProduction ? "เกิดข้อผิดพลาดภายในระบบ" : err.message });
+    res.status(500).json({
+      message: isProduction ? "เกิดข้อผิดพลาดภายในระบบ" : err.message,
+    });
   }
 });
 
@@ -4629,7 +4697,9 @@ app.delete("/api/users/:id", requireLogin, requireAdmin, async (req, res) => {
     res.json({ message: "ลบผู้ใช้งานสำเร็จ" });
   } catch (err) {
     console.error(err);
-    res.status(500).json({ message: isProduction ? "เกิดข้อผิดพลาดภายในระบบ" : err.message });
+    res.status(500).json({
+      message: isProduction ? "เกิดข้อผิดพลาดภายในระบบ" : err.message,
+    });
   }
 });
 
@@ -4637,53 +4707,80 @@ app.delete("/api/users/:id", requireLogin, requireAdmin, async (req, res) => {
 // GET: any logged-in user can read (needed for receipts & slips)
 app.get("/api/settings", requireLogin, async (req, res) => {
   try {
-    const result = await pool.query(`SELECT shop_name, tax_id, address, phone, updated_at FROM shop_settings LIMIT 1`);
-    if (!result.rows.length) return res.json({ shop_name: 'ALLin Shop', tax_id: '', address: '', phone: '' });
+    const result = await pool.query(
+      `SELECT shop_name, tax_id, address, phone, updated_at FROM shop_settings LIMIT 1`,
+    );
+    if (!result.rows.length)
+      return res.json({
+        shop_name: "ALLin Shop",
+        tax_id: "",
+        address: "",
+        phone: "",
+      });
     res.json(result.rows[0]);
   } catch (err) {
     console.error(err);
-    res.status(500).json({ message: isProduction ? 'เกิดข้อผิดพลาดภายในระบบ' : err.message });
+    res.status(500).json({
+      message: isProduction ? "เกิดข้อผิดพลาดภายในระบบ" : err.message,
+    });
   }
 });
 
 // PUT: admin only
 app.put("/api/settings", requireLogin, requireAdmin, async (req, res) => {
-  const shop_name = String(req.body.shop_name || '').trim().slice(0, 160);
-  const tax_id    = String(req.body.tax_id    || '').trim().slice(0, 40);
-  const address   = String(req.body.address   || '').trim().slice(0, 400);
-  const phone     = String(req.body.phone     || '').trim().slice(0, 40);
-  if (!shop_name) return res.status(400).json({ message: 'กรุณากรอกชื่อร้านค้า' });
+  const shop_name = String(req.body.shop_name || "")
+    .trim()
+    .slice(0, 160);
+  const tax_id = String(req.body.tax_id || "")
+    .trim()
+    .slice(0, 40);
+  const address = String(req.body.address || "")
+    .trim()
+    .slice(0, 400);
+  const phone = String(req.body.phone || "")
+    .trim()
+    .slice(0, 40);
+  if (!shop_name)
+    return res.status(400).json({ message: "กรุณากรอกชื่อร้านค้า" });
   try {
-    const exists = await pool.query('SELECT id, shop_name, tax_id, address, phone FROM shop_settings LIMIT 1');
+    const exists = await pool.query(
+      "SELECT id, shop_name, tax_id, address, phone FROM shop_settings LIMIT 1",
+    );
     const old = exists.rows[0] || {};
     const changes = {};
-    if (old.shop_name !== shop_name) changes.shop_name = { from: old.shop_name || '', to: shop_name };
-    if (old.tax_id !== tax_id) changes.tax_id = { from: old.tax_id || '', to: tax_id };
-    if (old.phone !== phone) changes.phone = { from: old.phone || '', to: phone };
-    if (old.address !== address) changes.address = { from: old.address || '', to: address };
+    if (old.shop_name !== shop_name)
+      changes.shop_name = { from: old.shop_name || "", to: shop_name };
+    if (old.tax_id !== tax_id)
+      changes.tax_id = { from: old.tax_id || "", to: tax_id };
+    if (old.phone !== phone)
+      changes.phone = { from: old.phone || "", to: phone };
+    if (old.address !== address)
+      changes.address = { from: old.address || "", to: address };
 
     if (exists.rows.length) {
       await pool.query(
         `UPDATE shop_settings SET shop_name=$1, tax_id=$2, address=$3, phone=$4, updated_at=NOW() WHERE id=$5`,
-        [shop_name, tax_id, address, phone, exists.rows[0].id]
+        [shop_name, tax_id, address, phone, exists.rows[0].id],
       );
     } else {
       await pool.query(
         `INSERT INTO shop_settings (shop_name, tax_id, address, phone) VALUES ($1,$2,$3,$4)`,
-        [shop_name, tax_id, address, phone]
+        [shop_name, tax_id, address, phone],
       );
     }
     await writeAuditLog(pool, {
       userId: req.session.user.id,
-      action: 'settings.updated',
-      entityType: 'shop_settings',
-      entityId: '1',
+      action: "settings.updated",
+      entityType: "shop_settings",
+      entityId: "1",
       details: { shop_name, tax_id, phone, address, changes },
     });
-    res.json({ message: 'บันทึกข้อมูลร้านค้าสำเร็จ' });
+    res.json({ message: "บันทึกข้อมูลร้านค้าสำเร็จ" });
   } catch (err) {
     console.error(err);
-    res.status(500).json({ message: isProduction ? 'เกิดข้อผิดพลาดภายในระบบ' : err.message });
+    res.status(500).json({
+      message: isProduction ? "เกิดข้อผิดพลาดภายในระบบ" : err.message,
+    });
   }
 });
 
