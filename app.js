@@ -3851,6 +3851,34 @@ app.get(
 );
 
 app.get(
+  "/api/reports/financial-overview",
+  requireLogin,
+  requireSalesViewer,
+  async (req, res) => {
+    try {
+      const poRes = await pool.query(`
+        SELECT COALESCE(SUM(poi.unit_cost * poi.quantity_received), 0)::numeric(12,2) AS total_purchasing_cost
+        FROM purchase_orders po
+        JOIN purchase_order_items poi ON poi.po_id = po.po_id
+        WHERE po.status IN ('received', 'partially_received')
+      `);
+      const invRes = await pool.query(`
+        SELECT COALESCE(SUM(quantity_remaining * unit_cost), 0)::numeric(12,2) AS current_inventory_value
+        FROM inventory_lots
+        WHERE quantity_remaining > 0
+      `);
+      res.json({
+        total_purchasing_cost: Number(poRes.rows[0].total_purchasing_cost || 0),
+        current_inventory_value: Number(invRes.rows[0].current_inventory_value || 0),
+      });
+    } catch (err) {
+      console.error(err);
+      res.status(500).json({ message: isProduction ? "เกิดข้อผิดพลาดภายในระบบ" : err.message });
+    }
+  },
+);
+
+app.get(
   "/api/dashboard/sales-charts",
   requireLogin,
   requireSalesViewer,

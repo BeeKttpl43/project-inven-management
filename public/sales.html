@@ -87,6 +87,12 @@
         <div class="report-metric">
           <span>กำไรโดยประมาณ</span><strong id="report-profit">0.00 ฿</strong>
         </div>
+        <div class="report-metric">
+          <span>ต้นทุนสินค้าสั่งซื้อ</span><strong id="report-purchasing-cost">0.00 ฿</strong>
+        </div>
+        <div class="report-metric">
+          <span>มูลค่าสต็อกคงเหลือ</span><strong id="report-inventory-value">0.00 ฿</strong>
+        </div>
       </section>
 
       <!-- Dual Chart Cards: Daily Sales & Monthly Sales -->
@@ -281,6 +287,19 @@
         loadTopProducts();
         loadBills();
         loadSalesCharts();
+        loadFinancialOverview();
+      }
+
+      async function loadFinancialOverview() {
+        try {
+          const res = await fetch('/api/reports/financial-overview', { cache: 'no-store' });
+          if (!res.ok) return;
+          const data = await res.json();
+          const pCost = document.getElementById('report-purchasing-cost');
+          const iVal = document.getElementById('report-inventory-value');
+          if (pCost) pCost.textContent = formatMoney(data.total_purchasing_cost || 0);
+          if (iVal) iVal.textContent = formatMoney(data.current_inventory_value || 0);
+        } catch (e) {}
       }
 
       /* Chart.js Sales Analytics Implementation */
