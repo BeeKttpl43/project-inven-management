@@ -810,7 +810,7 @@
           ? `กำลังคืนสินค้า...`
           : `กำลังส่งคำขอ...`;
         const endpoint = canManageInventory
-          ? `/api/sales/${returningSaleId}/returns`
+          ? `/api/sales/${returningSaleId}/return-items`
           : `/api/sales/${returningSaleId}/return-requests`;
         try {
           const response = await fetch(endpoint, {
