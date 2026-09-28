@@ -54,271 +54,157 @@
     </nav>
 
     <main class="container page-enter sales-page">
-      <section class="report-hero mb-4">
+      <header class="sales-report-header mb-4">
         <div>
-          <div class="text-uppercase small opacity-75">Sales intelligence</div>
-          <h1>ภาพรวมยอดขาย</h1>
-          <p class="mb-0">
-            ดูรายได้ จำนวนบิล และกำไรโดยประมาณย้อนหลังแบบอ่านง่าย
-          </p>
+          <span class="sales-report-eyebrow">SALES REPORT</span>
+          <h1>รายงานยอดขาย</h1>
+          <p>รายได้ จำนวนบิล และกำไรตามช่วงเวลาที่เลือก</p>
         </div>
-        <div class="report-icon">
-          <svg
-            width="24"
-            height="24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="2"
-            viewBox="0 0 24 24"
-          >
-            <path d="M18 20V10M12 20V4M6 20v-6" />
-          </svg>
+        <div class="report-toolbar-controls">
+          <div class="report-tabs" role="tablist" aria-label="ช่วงเวลารายงาน">
+            <button
+              class="report-tab active"
+              type="button"
+              data-period="day"
+              aria-pressed="true"
+            >
+              รายวัน
+            </button>
+            <button
+              class="report-tab"
+              type="button"
+              data-period="month"
+              aria-pressed="false"
+            >
+              รายเดือน
+            </button>
+            <button
+              class="report-tab"
+              type="button"
+              data-period="year"
+              aria-pressed="false"
+            >
+              รายปี
+            </button>
+          </div>
+          <label class="report-period-filter" for="report-date-filter">
+            <span id="report-filter-label">เลือกวันที่</span>
+            <input
+              id="report-date-filter"
+              class="form-control"
+              type="date"
+              required
+            />
+          </label>
         </div>
-      </section>
-
-      <div class="report-toolbar mb-4">
-        <div class="report-toolbar-label">
-          <span>REPORT RANGE</span>
-          <strong>เลือกช่วงเวลาที่ต้องการดู</strong>
-        </div>
-        <div class="report-tabs" role="tablist" aria-label="ช่วงเวลารายงาน">
-          <button class="report-tab active" data-period="day">รายวัน</button>
-          <button class="report-tab" data-period="month">รายเดือน</button>
-          <button class="report-tab" data-period="year">รายปี</button>
-        </div>
-      </div>
+      </header>
 
       <section class="report-metrics mb-4">
         <div class="report-metric">
-          <span>ยอดขายรวม</span><strong id="report-total">0.00 ฿</strong>
+          <span id="report-total-label">ยอดขายวันนี้</span
+          ><strong id="report-total">0.00 ฿</strong>
         </div>
         <div class="report-metric">
-          <span>จำนวนบิล</span><strong id="report-bills">0</strong>
+          <span id="report-bills-label">จำนวนบิลวันนี้</span
+          ><strong id="report-bills">0</strong>
         </div>
         <div class="report-metric">
-          <span>สินค้าที่ขาย</span><strong id="report-quantity">0 ชิ้น</strong>
+          <span id="report-quantity-label">สินค้าที่ขายวันนี้</span
+          ><strong id="report-quantity">0 ชิ้น</strong>
         </div>
         <div class="report-metric">
-          <span>กำไรโดยประมาณ</span><strong id="report-profit">0.00 ฿</strong>
-        </div>
-        <div class="report-metric">
-          <span>ต้นทุนสินค้าสั่งซื้อ</span
-          ><strong id="report-purchasing-cost">0.00 ฿</strong>
-        </div>
-        <div class="report-metric">
-          <span>มูลค่าสต็อกคงเหลือ</span
-          ><strong id="report-inventory-value">0.00 ฿</strong>
+          <span id="report-profit-label">กำไรโดยประมาณวันนี้</span
+          ><strong id="report-profit">0.00 ฿</strong>
         </div>
       </section>
 
-      <!-- Dual Chart Cards: Daily Sales & Monthly Sales -->
-      <section id="sales-charts-section" class="mb-4">
-        <div class="row g-4">
-          <!-- Daily Sales Chart Card -->
-          <div class="col-lg-6">
-            <div class="card border-0 shadow-sm chart-card h-100">
-              <div
-                class="card-header bg-white py-3 d-flex justify-content-between align-items-center flex-wrap gap-2"
-              >
-                <div>
-                  <h5 class="mb-0 d-flex align-items-center gap-2 fw-semibold">
-                    <span
-                      class="text-primary d-inline-flex align-items-center justify-content-center bg-primary-subtle rounded-2 p-1"
-                    >
-                      <svg
-                        width="18"
-                        height="18"
-                        fill="none"
-                        stroke="currentColor"
-                        stroke-width="2"
-                        viewBox="0 0 24 24"
-                      >
-                        <path d="M18 20V10M12 20V4M6 20v-6" />
-                      </svg>
-                    </span>
-                    ยอดขายรายวัน (Daily Sales)
-                  </h5>
-                  <small class="text-muted"
-                    >แนวโน้มยอดขายและจำนวนบิลในแต่ละวัน</small
-                  >
-                </div>
-                <div class="btn-group btn-group-sm" role="group">
-                  <button
-                    type="button"
-                    class="btn btn-outline-secondary active"
-                    id="btn-daily-14"
-                    onclick="switchDailyRange(14)"
-                  >
-                    14 วัน
-                  </button>
-                  <button
-                    type="button"
-                    class="btn btn-outline-secondary"
-                    id="btn-daily-30"
-                    onclick="switchDailyRange(30)"
-                  >
-                    30 วัน
-                  </button>
-                </div>
-              </div>
-              <div class="card-body">
-                <div
-                  class="chart-container"
-                  style="position: relative; height: 290px"
+      <section class="sales-analysis-grid mb-4">
+        <div class="sales-chart-column">
+          <section class="card chart-card h-100" id="sales-charts-section">
+            <div
+              class="card-header bg-white d-flex justify-content-between align-items-center flex-wrap gap-3"
+            >
+              <div>
+                <h2 id="sales-trend-title">ยอดขายและจำนวนบิลรายชั่วโมง</h2>
+                <small class="text-muted" id="sales-trend-description"
+                  >แสดงยอดขายและจำนวนบิลตามช่วงที่เลือก</small
                 >
-                  <canvas id="dailySalesChart"></canvas>
-                </div>
               </div>
             </div>
-          </div>
-
-          <!-- Monthly Sales Chart Card -->
-          <div class="col-lg-6">
-            <div class="card border-0 shadow-sm chart-card h-100">
-              <div
-                class="card-header bg-white py-3 d-flex justify-content-between align-items-center flex-wrap gap-2"
-              >
-                <div>
-                  <h5 class="mb-0 d-flex align-items-center gap-2 fw-semibold">
-                    <span
-                      class="text-success d-inline-flex align-items-center justify-content-center bg-success-subtle rounded-2 p-1"
-                    >
-                      <svg
-                        width="18"
-                        height="18"
-                        fill="none"
-                        stroke="currentColor"
-                        stroke-width="2"
-                        viewBox="0 0 24 24"
-                      >
-                        <rect
-                          x="3"
-                          y="4"
-                          width="18"
-                          height="18"
-                          rx="2"
-                          ry="2"
-                        />
-                        <line x1="16" y1="2" x2="16" y2="6" />
-                        <line x1="8" y1="2" x2="8" y2="6" />
-                        <line x1="3" y1="10" x2="21" y2="10" />
-                      </svg>
-                    </span>
-                    ยอดขายรายเดือน (Monthly Sales)
-                  </h5>
-                  <small class="text-muted"
-                    >เปรียบเทียบยอดขายและกำไรย้อนหลัง 12 เดือน</small
-                  >
-                </div>
-                <div class="btn-group btn-group-sm" role="group">
-                  <button
-                    type="button"
-                    class="btn btn-outline-secondary active"
-                    id="btn-monthly-revenue"
-                    onclick="switchMonthlyMetric('revenue')"
-                  >
-                    ยอดขาย
-                  </button>
-                  <button
-                    type="button"
-                    class="btn btn-outline-secondary"
-                    id="btn-monthly-profit"
-                    onclick="switchMonthlyMetric('profit')"
-                  >
-                    กำไร
-                  </button>
-                </div>
-              </div>
-              <div class="card-body">
-                <div
-                  class="chart-container"
-                  style="position: relative; height: 290px"
-                >
-                  <canvas id="monthlySalesChart"></canvas>
-                </div>
+            <div class="card-body">
+              <div class="chart-container sales-trend-chart-container">
+                <canvas id="dailySalesChart"></canvas>
               </div>
             </div>
-          </div>
+          </section>
         </div>
-      </section>
 
-      <section class="card top-products-card mb-4">
-        <div
-          class="card-header bg-white d-flex justify-content-between align-items-center"
-        >
-          <div>
-            <h5 class="mb-1">สินค้าขายดี</h5>
-            <small class="text-muted" id="top-products-period"
-              >จัดอันดับจากจำนวนชิ้นที่ขายได้ในวันนี้</small
-            >
-          </div>
-          <span class="badge category-chip">Top 5</span>
-        </div>
-        <div class="card-body p-0 table-responsive">
-          <table class="table align-middle mb-0">
-            <thead class="table-light">
-              <tr>
-                <th>#</th>
-                <th>สินค้า</th>
-                <th>จำนวนขาย</th>
-                <th class="text-end">ยอดขาย</th>
-              </tr>
-            </thead>
-            <tbody id="top-products-list">
-              <tr>
-                <td colspan="4" class="text-center text-muted py-4">
-                  กำลังโหลด...
-                </td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-      </section>
-
-      <section class="card bill-picker-card mb-4">
-        <div class="card-body d-flex align-items-center gap-3 flex-wrap">
-          <div>
-            <strong>ค้นหาใบเสร็จ</strong
-            ><small class="d-block text-muted"
-              >เลือกเลขบิลเพื่อดูรายละเอียด</small
-            >
-          </div>
-          <select
-            id="bill-picker"
-            class="form-select"
-            onchange="loadBillDetail(this.value)"
-          >
-            <option value="">-- เลือกเลขบิล --</option>
-          </select>
-          <span class="text-muted small" id="bill-picker-status"></span>
-        </div>
-        <div id="bill-detail" class="bill-detail d-none"></div>
+        <aside class="sales-report-aside">
+          <section class="card top-products-card">
+            <div class="card-header bg-white">
+              <h2>สินค้าขายดี 3 อันดับ</h2>
+              <small class="text-muted" id="top-products-period"
+                >จัดอันดับจากจำนวนชิ้นที่ขายได้ในวันนี้</small
+              >
+            </div>
+            <div class="card-body p-0 table-responsive">
+              <table class="table align-middle mb-0">
+                <thead class="table-light">
+                  <tr>
+                    <th>#</th>
+                    <th>สินค้า</th>
+                    <th>จำนวน</th>
+                    <th class="text-end">ยอดขาย</th>
+                  </tr>
+                </thead>
+                <tbody id="top-products-list">
+                  <tr>
+                    <td colspan="4" class="text-center text-muted py-4">
+                      กำลังโหลด...
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </section>
+        </aside>
       </section>
 
       <section class="card report-table-card mb-5">
         <div
-          class="card-header bg-white d-flex justify-content-between align-items-center py-3"
+          class="card-header bg-white d-flex justify-content-between align-items-center flex-wrap gap-3 py-3"
         >
           <div>
-            <h5 class="mb-1" id="report-title">ยอดขายรายวัน</h5>
-            <small class="text-muted"
-              >แสดงข้อมูลย้อนหลังสูงสุด 120 ช่วงเวลา · กำไรคำนวณจากต้นทุน ณ
-              วันที่ขาย</small
+            <h2 class="mb-1" id="report-title">ยอดขายรายวัน</h2>
+            <small class="text-muted" id="report-range-description"
+              >แสดงข้อมูลของวันที่เลือก · กำไรคำนวณจากต้นทุน ณ วันที่ขาย</small
             >
           </div>
-          <div class="d-flex gap-2">
+          <div class="sales-report-table-tools">
+            <label class="sales-bill-filter" for="bill-picker">
+              <span class="visually-hidden">ค้นหาใบเสร็จ</span>
+              <select
+                id="bill-picker"
+                class="form-select form-select-sm"
+                onchange="loadBillDetail(this.value)"
+              >
+                <option value="">ค้นหาเลขบิล</option>
+              </select>
+            </label>
+            <span class="text-muted small" id="bill-picker-status"></span>
             <button
               id="export-report-button"
               class="btn btn-sm btn-outline-primary"
               onclick="exportReportCsv()"
             >
-              ส่งออกรายละเอียด CSV
+              ส่งออก CSV
             </button>
             <button class="btn btn-sm btn-light border" onclick="loadReport()">
               รีเฟรช
             </button>
           </div>
         </div>
+        <div id="bill-detail" class="bill-detail d-none"></div>
         <div class="card-body p-0 table-responsive">
           <table class="table align-middle mb-0">
             <thead class="table-light">
@@ -340,11 +226,65 @@
     <script>
       let currentPeriod = "day";
       let reportRows = [];
+      let reportRequestId = 0;
+      let topProductsRequestId = 0;
+      let selectedReportDate = getLocalDateValue(new Date());
       const periodTitles = {
         day: "ยอดขายรายวัน",
         month: "ยอดขายรายเดือน",
         year: "ยอดขายรายปี",
       };
+      function getLocalDateValue(date) {
+        const year = date.getFullYear();
+        const month = String(date.getMonth() + 1).padStart(2, "0");
+        const day = String(date.getDate()).padStart(2, "0");
+        return `${year}-${month}-${day}`;
+      }
+
+      function updateReportDateInput() {
+        const input = document.getElementById("report-date-filter");
+        const label = document.getElementById("report-filter-label");
+        const year = selectedReportDate.slice(0, 4);
+        const month = selectedReportDate.slice(0, 7);
+        if (currentPeriod === "day") {
+          input.type = "date";
+          input.value = selectedReportDate;
+          input.removeAttribute("min");
+          input.removeAttribute("max");
+          label.textContent = "เลือกวันที่";
+        } else if (currentPeriod === "month") {
+          input.type = "month";
+          input.value = month;
+          input.removeAttribute("min");
+          input.removeAttribute("max");
+          label.textContent = "เลือกเดือน";
+        } else {
+          input.type = "number";
+          input.min = "2443";
+          input.max = String(new Date().getFullYear() + 543);
+          input.step = "1";
+          input.value = String(Number(year) + 543);
+          label.textContent = "เลือกปี";
+        }
+      }
+
+      function getSelectedPeriodDescription(period, dateValue) {
+        const date = new Date(`${dateValue}T00:00:00`);
+        if (period === "day") {
+          return `วันที่ ${date.toLocaleDateString("th-TH", {
+            day: "numeric",
+            month: "short",
+            year: "numeric",
+          })}`;
+        }
+        if (period === "month") {
+          return `เดือน${date.toLocaleDateString("th-TH", {
+            month: "long",
+            year: "numeric",
+          })}`;
+        }
+        return `ปี ${date.toLocaleDateString("th-TH", { year: "numeric" })}`;
+      }
 
       async function checkAuth() {
         const response = await fetch("/api/me", { cache: "no-store" });
@@ -377,31 +317,11 @@
         loadTopProducts();
         loadBills();
         loadSalesCharts();
-        loadFinancialOverview();
-      }
-
-      async function loadFinancialOverview() {
-        try {
-          const res = await fetch("/api/reports/financial-overview", {
-            cache: "no-store",
-          });
-          if (!res.ok) return;
-          const data = await res.json();
-          const pCost = document.getElementById("report-purchasing-cost");
-          const iVal = document.getElementById("report-inventory-value");
-          if (pCost)
-            pCost.textContent = formatMoney(data.total_purchasing_cost || 0);
-          if (iVal)
-            iVal.textContent = formatMoney(data.current_inventory_value || 0);
-        } catch (e) {}
       }
 
       /* Chart.js Sales Analytics Implementation */
       let dailySalesChart = null;
-      let monthlySalesChart = null;
-      let chartRawData = { daily: [], monthly: [] };
-      let currentDailyDays = 14;
-      let currentMonthlyMetric = "revenue";
+      let salesTrendRequestId = 0;
 
       const THAI_MONTHS = [
         "ม.ค.",
@@ -418,44 +338,64 @@
         "ธ.ค.",
       ];
 
-      function formatThaiDateLabel(dateStr) {
+      function formatThaiDateLabel(dateStr, period = currentPeriod) {
         if (!dateStr) return "";
         const d = new Date(dateStr);
-        const day = d.getDate();
-        const month = THAI_MONTHS[d.getMonth()];
-        return `${day} ${month}`;
-      }
-
-      function formatThaiMonthLabel(dateStr) {
-        if (!dateStr) return "";
-        const d = new Date(dateStr);
-        const month = THAI_MONTHS[d.getMonth()];
-        const year = (d.getFullYear() + 543) % 100;
-        return `${month} ${year}`;
+        if (period === "day") {
+          return d.toLocaleTimeString("th-TH", {
+            hour: "2-digit",
+            minute: "2-digit",
+            hourCycle: "h23",
+          });
+        }
+        if (period === "month") return String(d.getDate());
+        return THAI_MONTHS[d.getMonth()];
       }
 
       async function loadSalesCharts() {
+        const period = currentPeriod;
+        const reportDate = selectedReportDate;
+        const requestId = ++salesTrendRequestId;
+        const bucketLabels = {
+          day: "รายชั่วโมง",
+          month: "รายวัน",
+          year: "รายเดือน",
+        };
+        const selectedPeriodDescription = getSelectedPeriodDescription(
+          period,
+          reportDate,
+        );
+        document.getElementById("sales-trend-title").textContent =
+          `ยอดขายและจำนวนบิล${bucketLabels[period]}`;
+        document.getElementById("sales-trend-description").textContent =
+          `${selectedPeriodDescription} · เปรียบเทียบยอดขายกับจำนวนบิล`;
         try {
           const res = await fetch(
-            `/api/dashboard/sales-charts?days=${currentDailyDays}`,
+            `/api/sales-trend?period=${period}&date=${reportDate}`,
             { cache: "no-store" },
           );
           if (!res.ok) return;
-          chartRawData = await res.json();
-
-          renderDailySalesChart(chartRawData.daily || []);
-          renderMonthlySalesChart(chartRawData.monthly || []);
+          const rows = await res.json();
+          if (
+            requestId !== salesTrendRequestId ||
+            period !== currentPeriod ||
+            reportDate !== selectedReportDate
+          )
+            return;
+          renderDailySalesChart(rows, period);
         } catch (err) {
-          console.error("Failed to load sales chart data:", err);
+          console.error("Failed to load sales trend:", err);
         }
       }
 
-      function renderDailySalesChart(dailyData) {
+      function renderDailySalesChart(dailyData, period = currentPeriod) {
         const canvas = document.getElementById("dailySalesChart");
         if (!canvas) return;
         const ctx = canvas.getContext("2d");
 
-        const labels = dailyData.map((d) => formatThaiDateLabel(d.sales_date));
+        const labels = dailyData.map((d) =>
+          formatThaiDateLabel(d.bucket, period),
+        );
         const amounts = dailyData.map((d) => parseFloat(d.total_amount || 0));
         const bills = dailyData.map((d) => parseInt(d.bill_count || 0));
 
@@ -566,119 +506,27 @@
         });
       }
 
-      function renderMonthlySalesChart(monthlyData) {
-        const canvas = document.getElementById("monthlySalesChart");
-        if (!canvas) return;
-        const ctx = canvas.getContext("2d");
-
-        const labels = monthlyData.map((d) =>
-          formatThaiMonthLabel(d.sales_month),
-        );
-        const isRevenue = currentMonthlyMetric === "revenue";
-        const dataValues = monthlyData.map((d) =>
-          isRevenue
-            ? parseFloat(d.total_amount || 0)
-            : parseFloat(d.total_profit || 0),
-        );
-
-        const barColor = isRevenue ? "#17243a" : "#10b981";
-        const barHoverColor = isRevenue ? "#087f8c" : "#059669";
-
-        if (monthlySalesChart) {
-          monthlySalesChart.destroy();
-        }
-
-        monthlySalesChart = new Chart(ctx, {
-          type: "bar",
-          data: {
-            labels: labels,
-            datasets: [
-              {
-                label: isRevenue
-                  ? "ยอดขายรายเดือน (บาท)"
-                  : "กำไรโดยประมาณ (บาท)",
-                data: dataValues,
-                backgroundColor: barColor,
-                hoverBackgroundColor: barHoverColor,
-                borderRadius: 6,
-                borderSkipped: false,
-              },
-            ],
-          },
-          options: {
-            responsive: true,
-            maintainAspectRatio: false,
-            plugins: {
-              legend: {
-                display: true,
-                position: "top",
-                labels: {
-                  usePointStyle: true,
-                  font: { family: "DM Sans", size: 12 },
-                },
-              },
-              tooltip: {
-                callbacks: {
-                  label: function (context) {
-                    const labelName = isRevenue ? "ยอดขาย" : "กำไร";
-                    return ` ${labelName}: ${formatMoney(context.raw)}`;
-                  },
-                },
-              },
-            },
-            scales: {
-              x: {
-                grid: { display: false },
-                ticks: { font: { family: "DM Sans", size: 11 } },
-              },
-              y: {
-                grid: { color: "rgba(0, 0, 0, 0.05)" },
-                ticks: {
-                  font: { family: "DM Sans", size: 11 },
-                  callback: function (val) {
-                    if (val >= 1000) return val / 1000 + "k ฿";
-                    return val + " ฿";
-                  },
-                },
-              },
-            },
-          },
-        });
-      }
-
-      function switchDailyRange(days) {
-        currentDailyDays = days;
-        const b14 = document.getElementById("btn-daily-14");
-        const b30 = document.getElementById("btn-daily-30");
-        if (b14) b14.classList.toggle("active", days === 14);
-        if (b30) b30.classList.toggle("active", days === 30);
-        loadSalesCharts();
-      }
-
-      function switchMonthlyMetric(metric) {
-        currentMonthlyMetric = metric;
-        const bRev = document.getElementById("btn-monthly-revenue");
-        const bPro = document.getElementById("btn-monthly-profit");
-        if (bRev) bRev.classList.toggle("active", metric === "revenue");
-        if (bPro) bPro.classList.toggle("active", metric === "profit");
-        if (chartRawData.monthly) {
-          renderMonthlySalesChart(chartRawData.monthly);
-        }
-      }
-
       async function loadTopProducts() {
         const tbody = document.getElementById("top-products-list");
-        const periodLabels = {
-          day: "วันนี้",
-          month: "เดือนนี้",
-          year: "ปีนี้",
-        };
+        const period = currentPeriod;
+        const reportDate = selectedReportDate;
+        const requestId = ++topProductsRequestId;
+        const selectedPeriodDescription = getSelectedPeriodDescription(
+          period,
+          reportDate,
+        );
         document.getElementById("top-products-period").textContent =
-          `จัดอันดับจากจำนวนชิ้นที่ขายได้ใน${periodLabels[currentPeriod]}`;
+          `จัดอันดับจากจำนวนชิ้นที่ขายได้ · ${selectedPeriodDescription}`;
         const response = await fetch(
-          `/api/top-products?limit=5&period=${currentPeriod}`,
+          `/api/top-products?limit=3&period=${period}&date=${reportDate}`,
         );
         const products = await response.json();
+        if (
+          requestId !== topProductsRequestId ||
+          period !== currentPeriod ||
+          reportDate !== selectedReportDate
+        )
+          return;
         if (!response.ok || !Array.isArray(products)) {
           tbody.innerHTML =
             '<tr><td colspan="4" class="text-center text-danger py-4">โหลดข้อมูลสินค้าขายดีไม่สำเร็จ</td></tr>';
@@ -730,13 +578,47 @@
       }
 
       async function loadReport() {
+        const period = currentPeriod;
+        const reportDate = selectedReportDate;
+        const requestId = ++reportRequestId;
         const list = document.getElementById("report-list");
+        const selectedPeriodDescription = getSelectedPeriodDescription(
+          period,
+          reportDate,
+        );
+        const selectedPeriodLabel = selectedPeriodDescription;
+        document.getElementById("report-title").textContent =
+          `${periodTitles[period]} · ${selectedPeriodDescription}`;
+        document.getElementById("report-range-description").textContent =
+          `แสดงข้อมูลของ${selectedPeriodDescription} · กำไรคำนวณจากต้นทุน ณ วันที่ขาย`;
+        document.getElementById("report-total-label").textContent =
+          `ยอดขาย${selectedPeriodLabel}`;
+        document.getElementById("report-bills-label").textContent =
+          `จำนวนบิล${selectedPeriodLabel}`;
+        document.getElementById("report-quantity-label").textContent =
+          `สินค้าที่ขาย${selectedPeriodLabel}`;
+        document.getElementById("report-profit-label").textContent =
+          `กำไรโดยประมาณ${selectedPeriodLabel}`;
         list.innerHTML =
           '<tr><td colspan="5" class="text-center text-muted py-5">กำลังโหลดรายงาน...</td></tr>';
-        const response = await fetch(
-          `/api/sales-report?period=${currentPeriod}`,
-        );
-        const rows = await response.json();
+        const [response, summaryResponse] = await Promise.all([
+          fetch(`/api/sales-report?period=${period}&date=${reportDate}`, {
+            cache: "no-store",
+          }),
+          fetch(`/api/sales-summary?period=${period}&date=${reportDate}`, {
+            cache: "no-store",
+          }),
+        ]);
+        const [rows, summary] = await Promise.all([
+          response.json(),
+          summaryResponse.ok ? summaryResponse.json() : Promise.resolve(null),
+        ]);
+        if (
+          requestId !== reportRequestId ||
+          period !== currentPeriod ||
+          reportDate !== selectedReportDate
+        )
+          return false;
         if (!response.ok) {
           reportRows = [];
           document.getElementById("export-report-button").disabled = true;
@@ -747,40 +629,25 @@
         document.getElementById("export-report-button").disabled =
           rows.length === 0;
 
-        const total = rows.reduce(
-          (sum, row) => sum + Number(row.total_amount),
-          0,
-        );
-        const bills = rows.reduce(
-          (sum, row) => sum + Number(row.bill_count),
-          0,
-        );
-        const quantity = rows.reduce(
-          (sum, row) => sum + Number(row.total_quantity),
-          0,
-        );
-        const profit = rows.reduce(
-          (sum, row) => sum + Number(row.total_profit || 0),
-          0,
-        );
         const max = Math.max(...rows.map((row) => Number(row.total_amount)), 1);
-        document.getElementById("report-title").textContent =
-          periodTitles[currentPeriod];
-        document.getElementById("report-total").textContent =
-          formatMoney(total);
-        document.getElementById("report-bills").textContent = bills;
+        document.getElementById("report-total").textContent = formatMoney(
+          summary?.total_amount || 0,
+        );
+        document.getElementById("report-bills").textContent =
+          summary?.bill_count || 0;
         document.getElementById("report-quantity").textContent =
-          `${quantity} ชิ้น`;
-        document.getElementById("report-profit").textContent =
-          formatMoney(profit);
+          `${summary?.total_quantity || 0} ชิ้น`;
+        document.getElementById("report-profit").textContent = formatMoney(
+          summary?.total_profit || 0,
+        );
         list.innerHTML = rows.length
           ? rows
               .map((row) => {
                 const label = new Date(row.period).toLocaleDateString(
                   "th-TH",
-                  currentPeriod === "day"
+                  period === "day"
                     ? { day: "numeric", month: "short", year: "numeric" }
-                    : currentPeriod === "month"
+                    : period === "month"
                       ? { month: "long", year: "numeric" }
                       : { year: "numeric" },
                 );
@@ -788,7 +655,7 @@
                   3,
                   (Number(row.total_amount) / max) * 100,
                 );
-                return `<tr><td><button class="period-link" onclick="loadPeriodBills('${currentPeriod}', '${row.period}')"><strong>${label}</strong></button></td><td>${row.bill_count} บิล</td><td>${row.total_quantity} ชิ้น</td><td class="text-end fw-bold text-success">${formatMoney(row.total_amount)}</td><td><div class="report-bar-track"><div class="report-bar" style="width:${width}%"></div></div></td></tr>`;
+                return `<tr><td><button class="period-link" onclick="loadPeriodBills('${period}', '${row.period}')"><strong>${label}</strong></button></td><td>${row.bill_count} บิล</td><td>${row.total_quantity} ชิ้น</td><td class="text-end fw-bold text-success">${formatMoney(row.total_amount)}</td><td><div class="report-bar-track"><div class="report-bar" style="width:${width}%"></div></div></td></tr>`;
               })
               .join("")
           : '<tr><td colspan="5" class="text-center text-muted py-5">ยังไม่มีข้อมูลยอดขายในช่วงนี้</td></tr>';
@@ -801,7 +668,7 @@
         button.disabled = true;
         button.textContent = "กำลังเตรียมไฟล์...";
         const response = await fetch(
-          `/api/sales-export?period=${currentPeriod}`,
+          `/api/sales-export?period=${currentPeriod}&date=${selectedReportDate}`,
         );
         const details = await response.json();
         if (!response.ok) {
@@ -853,10 +720,16 @@
           )
           .join("\n");
         const link = document.createElement("a");
+        const exportDate =
+          currentPeriod === "month"
+            ? selectedReportDate.slice(0, 7)
+            : currentPeriod === "year"
+              ? selectedReportDate.slice(0, 4)
+              : selectedReportDate;
         link.href = URL.createObjectURL(
           new Blob(["\ufeff" + csv], { type: "text/csv;charset=utf-8" }),
         );
-        link.download = `sales-report-${currentPeriod}-${new Date().toISOString().slice(0, 10)}.csv`;
+        link.download = `sales-report-${currentPeriod}-${exportDate}.csv`;
         link.click();
         URL.revokeObjectURL(link.href);
         button.disabled = false;
@@ -877,15 +750,34 @@
 
       document.querySelectorAll(".report-tab").forEach((button) =>
         button.addEventListener("click", () => {
-          document
-            .querySelectorAll(".report-tab")
-            .forEach((item) => item.classList.remove("active"));
-          button.classList.add("active");
+          document.querySelectorAll(".report-tab").forEach((item) => {
+            const isActive = item === button;
+            item.classList.toggle("active", isActive);
+            item.setAttribute("aria-pressed", String(isActive));
+          });
           currentPeriod = button.dataset.period;
+          updateReportDateInput();
           loadReport();
           loadTopProducts();
+          loadSalesCharts();
         }),
       );
+
+      document
+        .getElementById("report-date-filter")
+        .addEventListener("change", (event) => {
+          const value = event.currentTarget.value;
+          if (!value) return;
+          selectedReportDate =
+            currentPeriod === "day"
+              ? value
+              : currentPeriod === "month"
+                ? `${value}-01`
+                : `${Number(value) - 543}-01-01`;
+          loadReport();
+          loadTopProducts();
+          loadSalesCharts();
+        });
 
       function logout() {
         fetch("/api/logout", { method: "POST" }).then(() =>
@@ -896,6 +788,7 @@
       window.addEventListener("pageshow", (event) => {
         if (event.persisted) window.location.reload();
       });
+      updateReportDateInput();
       checkAuth();
     </script>
   </body>

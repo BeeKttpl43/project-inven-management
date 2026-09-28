@@ -3903,11 +3903,33 @@ app.get(
   },
 );
 
+function parseSalesReportDate(value) {
+  if (value === undefined || value === null || value === "") return null;
+  const date = String(value);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return undefined;
+  const parsed = new Date(`${date}T00:00:00.000Z`);
+  if (
+    Number.isNaN(parsed.getTime()) ||
+    parsed.toISOString().slice(0, 10) !== date
+  ) {
+    return undefined;
+  }
+  return date;
+}
+
 app.get(
   "/api/sales-summary",
   requireLogin,
   requireSalesViewer,
   async (req, res) => {
+    const period = String(req.query.period || "day").toLowerCase();
+    const reportDate = parseSalesReportDate(req.query.date);
+    if (!["day", "month", "year"].includes(period)) {
+      return res.status(400).json({ message: "ช่วงเวลารายงานไม่ถูกต้อง" });
+    }
+    if (reportDate === undefined) {
+      return res.status(400).json({ message: "วันที่รายงานไม่ถูกต้อง" });
+    }
     try {
       const result = await pool.query(
         `WITH sale_totals AS (
@@ -3917,8 +3939,17 @@ app.get(
           FROM sales s
           LEFT JOIN sale_items si ON si.sale_id = s.sale_id
           WHERE s.status IN ('completed', 'partially_returned')
-            AND s.created_at >= CURRENT_DATE
-            AND s.created_at < CURRENT_DATE + INTERVAL '1 day'
+            AND s.created_at >= date_trunc(
+              $1, COALESCE($2::date::timestamptz, CURRENT_TIMESTAMP)
+            )
+            AND s.created_at < date_trunc(
+              $1, COALESCE($2::date::timestamptz, CURRENT_TIMESTAMP)
+            ) +
+              CASE $1
+                WHEN 'day' THEN INTERVAL '1 day'
+                WHEN 'month' THEN INTERVAL '1 month'
+                ELSE INTERVAL '1 year'
+              END
           GROUP BY s.sale_id, s.total_amount, s.returned_amount
         )
         SELECT COUNT(*)::int AS bill_count,
@@ -3926,6 +3957,7 @@ app.get(
                COALESCE(SUM(total_quantity), 0)::int AS total_quantity,
                COALESCE(SUM(total_profit), 0)::numeric(12,2) AS total_profit
         FROM sale_totals`,
+        [period, reportDate],
       );
       res.json(result.rows[0]);
     } catch (err) {
@@ -3962,6 +3994,90 @@ app.get(
       });
     } catch (err) {
       console.error(err);
+      res.status(500).json({
+        message: isProduction ? "เกิดข้อผิดพลาดภายในระบบ" : err.message,
+      });
+    }
+  },
+);
+
+app.get(
+  "/api/sales-trend",
+  requireLogin,
+  requireSalesViewer,
+  async (req, res) => {
+    const period = String(req.query.period || "day").toLowerCase();
+    const reportDate = parseSalesReportDate(req.query.date);
+    if (!["day", "month", "year"].includes(period)) {
+      return res.status(400).json({ message: "ช่วงเวลารายงานไม่ถูกต้อง" });
+    }
+    if (reportDate === undefined) {
+      return res.status(400).json({ message: "วันที่รายงานไม่ถูกต้อง" });
+    }
+
+    try {
+      const result = await pool.query(
+        `WITH bounds AS (
+           SELECT date_trunc(
+                    $1, COALESCE($2::date::timestamptz, CURRENT_TIMESTAMP)
+                  ) AS start_at,
+                  CASE $1
+                    WHEN 'day' THEN INTERVAL '1 day'
+                    WHEN 'month' THEN INTERVAL '1 month'
+                    ELSE INTERVAL '1 year'
+                  END AS span,
+                  CASE $1
+                    WHEN 'day' THEN INTERVAL '1 hour'
+                    WHEN 'month' THEN INTERVAL '1 day'
+                    ELSE INTERVAL '1 month'
+                  END AS step
+         ), buckets AS (
+           SELECT generate_series(
+             start_at, start_at + span - step, step
+           ) AS bucket
+           FROM bounds
+         ), sale_totals AS (
+           SELECT s.sale_id,
+                  date_trunc(
+                    CASE $1
+                      WHEN 'day' THEN 'hour'
+                      WHEN 'month' THEN 'day'
+                      ELSE 'month'
+                    END,
+                    s.created_at
+                  ) AS bucket,
+                  s.total_amount - s.returned_amount AS total_amount,
+                  COALESCE(
+                    SUM((si.unit_price - si.cost_price) *
+                        (si.quantity - si.returned_quantity)),
+                    0
+                  )::numeric(12,2) AS total_profit
+           FROM sales s
+           LEFT JOIN sale_items si ON si.sale_id = s.sale_id
+           CROSS JOIN bounds b
+           WHERE s.status IN ('completed', 'partially_returned')
+             AND s.created_at >= b.start_at
+             AND s.created_at < b.start_at + b.span
+           GROUP BY s.sale_id, s.created_at, s.total_amount, s.returned_amount
+         ), period_totals AS (
+           SELECT bucket, COUNT(*)::int AS bill_count,
+                  COALESCE(SUM(total_amount), 0)::numeric(12,2) AS total_amount,
+                  COALESCE(SUM(total_profit), 0)::numeric(12,2) AS total_profit
+           FROM sale_totals
+           GROUP BY bucket
+         )
+         SELECT buckets.bucket,
+                COALESCE(period_totals.bill_count, 0)::int AS bill_count,
+                COALESCE(period_totals.total_amount, 0)::numeric(12,2) AS total_amount,
+                COALESCE(period_totals.total_profit, 0)::numeric(12,2) AS total_profit
+         FROM buckets
+         LEFT JOIN period_totals USING (bucket)
+         ORDER BY buckets.bucket ASC`,
+        [period, reportDate],
+      );
+      res.json(result.rows);
+    } catch (err) {
+      console.error("Error loading sales trend:", err.message);
       res.status(500).json({
         message: isProduction ? "เกิดข้อผิดพลาดภายในระบบ" : err.message,
       });
@@ -4065,8 +4181,12 @@ app.get(
   async (req, res) => {
     const limit = Math.min(Math.max(Number(req.query.limit) || 5, 1), 20);
     const period = String(req.query.period || "day").toLowerCase();
+    const reportDate = parseSalesReportDate(req.query.date);
     if (!["day", "month", "year"].includes(period)) {
       return res.status(400).json({ message: "ช่วงเวลาค้นหาไม่ถูกต้อง" });
+    }
+    if (reportDate === undefined) {
+      return res.status(400).json({ message: "วันที่รายงานไม่ถูกต้อง" });
     }
     try {
       const result = await pool.query(
@@ -4076,11 +4196,20 @@ app.get(
          FROM sale_items si
          JOIN sales s ON s.sale_id = si.sale_id AND s.status IN ('completed', 'partially_returned')
          JOIN products p ON p.product_id = si.product_id
-         WHERE date_trunc($1, s.created_at) = date_trunc($1, CURRENT_DATE)
+         WHERE s.created_at >= date_trunc(
+                 $1, COALESCE($3::date::timestamptz, CURRENT_TIMESTAMP)
+               )
+           AND s.created_at < date_trunc(
+                 $1, COALESCE($3::date::timestamptz, CURRENT_TIMESTAMP)
+               ) + CASE $1
+                 WHEN 'day' THEN INTERVAL '1 day'
+                 WHEN 'month' THEN INTERVAL '1 month'
+                 ELSE INTERVAL '1 year'
+               END
          GROUP BY p.product_id, p.product_name, p.sku
          ORDER BY sold_quantity DESC, sales_amount DESC
          LIMIT $2`,
-        [period, limit],
+        [period, limit, reportDate],
       );
       res.json(result.rows);
     } catch (err) {
@@ -4096,8 +4225,12 @@ app.get(
   requireSalesViewer,
   async (req, res) => {
     const period = String(req.query.period || "day").toLowerCase();
+    const reportDate = parseSalesReportDate(req.query.date);
     if (!["day", "month", "year"].includes(period)) {
       return res.status(400).json({ message: "ช่วงเวลารายงานไม่ถูกต้อง" });
+    }
+    if (reportDate === undefined) {
+      return res.status(400).json({ message: "วันที่รายงานไม่ถูกต้อง" });
     }
     try {
       const result = await pool.query(
@@ -4109,6 +4242,17 @@ app.get(
          FROM sales s
          LEFT JOIN sale_items si ON si.sale_id = s.sale_id
          WHERE s.status IN ('completed', 'partially_returned')
+           AND (
+             $2::date IS NULL OR (
+               s.created_at >= date_trunc($1, $2::date::timestamptz)
+               AND s.created_at < date_trunc($1, $2::date::timestamptz) +
+                 CASE $1
+                   WHEN 'day' THEN INTERVAL '1 day'
+                   WHEN 'month' THEN INTERVAL '1 month'
+                   ELSE INTERVAL '1 year'
+                 END
+             )
+           )
          GROUP BY s.sale_id, s.created_at, s.total_amount, s.returned_amount
        )
        SELECT period, COUNT(*)::int AS bill_count,
@@ -4119,7 +4263,7 @@ app.get(
        GROUP BY period
        ORDER BY period DESC
        LIMIT 120`,
-        [period],
+        [period, reportDate],
       );
       res.json(result.rows);
     } catch (err) {
@@ -4137,15 +4281,30 @@ app.get(
   requireSalesViewer,
   async (req, res) => {
     const period = String(req.query.period || "day").toLowerCase();
+    const reportDate = parseSalesReportDate(req.query.date);
     if (!["day", "month", "year"].includes(period)) {
       return res.status(400).json({ message: "ช่วงเวลาส่งออกไม่ถูกต้อง" });
+    }
+    if (reportDate === undefined) {
+      return res.status(400).json({ message: "วันที่รายงานไม่ถูกต้อง" });
     }
     try {
       const result = await pool.query(
         `WITH report_periods AS (
            SELECT date_trunc($1, s.created_at) AS period
            FROM sales s
-           WHERE s.status = 'completed'
+           WHERE s.status IN ('completed', 'partially_returned')
+             AND (
+               $2::date IS NULL OR (
+                 s.created_at >= date_trunc($1, $2::date::timestamptz)
+                 AND s.created_at < date_trunc($1, $2::date::timestamptz) +
+                   CASE $1
+                     WHEN 'day' THEN INTERVAL '1 day'
+                     WHEN 'month' THEN INTERVAL '1 month'
+                     ELSE INTERVAL '1 year'
+                   END
+               )
+             )
            GROUP BY period
            ORDER BY period DESC
            LIMIT 120
@@ -4164,7 +4323,7 @@ app.get(
          WHERE s.status IN ('completed', 'partially_returned')
            AND si.quantity > si.returned_quantity
          ORDER BY s.created_at DESC, s.sale_id DESC, si.item_id ASC`,
-        [period],
+        [period, reportDate],
       );
       res.json(result.rows);
     } catch (err) {

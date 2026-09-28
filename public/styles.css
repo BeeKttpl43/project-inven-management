@@ -2889,11 +2889,12 @@ body.pos-receipt-open {
   padding: 4px;
 }
 .sales-page {
-  max-width: 1180px;
+  max-width: 1320px;
 }
 .sales-page .card {
   border: 1px solid var(--line);
-  box-shadow: 0 10px 26px rgba(23, 36, 58, 0.055);
+  border-radius: 10px;
+  box-shadow: 0 4px 14px rgba(23, 36, 58, 0.045);
   overflow: hidden;
 }
 .report-toolbar {
@@ -2917,10 +2918,11 @@ body.pos-receipt-open {
 .report-tab {
   background: transparent;
   border: 0;
-  border-radius: 7px;
+  border-radius: 8px;
   color: var(--muted);
   font-weight: 700;
-  padding: 10px 22px;
+  min-height: 40px;
+  padding: 8px 16px;
   transition:
     background 0.2s ease,
     color 0.2s ease,
@@ -2935,40 +2937,151 @@ body.pos-receipt-open {
 }
 .report-metrics {
   display: grid;
-  gap: 16px;
-  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 12px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
 }
 .report-metric {
-  min-height: 112px;
-  position: relative;
+  animation: metric-in 0.5s ease both;
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  box-shadow: 0 2px 8px rgba(23, 36, 58, 0.035);
+  min-height: 104px;
+  padding: 16px 18px;
 }
-.report-metric::before {
-  background: var(--teal);
-  border-radius: 0 0 5px 5px;
-  content: "";
-  height: 4px;
-  left: 20px;
-  position: absolute;
-  right: 20px;
-  top: 0;
+.report-metric:nth-child(2) {
+  animation-delay: 0.08s;
 }
-.report-metric:nth-child(2)::before {
-  background: #4f72c8;
+.report-metric:nth-child(3) {
+  animation-delay: 0.16s;
 }
-.report-metric:nth-child(3)::before {
-  background: #d18a2d;
+.report-metric span,
+.report-metric strong {
+  display: block;
 }
-.report-metric:nth-child(4)::before {
-  background: var(--coral);
+.report-metric span {
+  color: var(--muted);
+  font-size: 0.82rem;
+}
+.report-metric strong {
+  color: var(--teal);
+  font-family: "Space Grotesk", sans-serif;
+  font-size: 1.45rem;
+  line-height: 1.25;
+  margin-top: 6px;
+  overflow-wrap: anywhere;
+}
+.sales-analysis-grid {
+  align-items: start;
+  display: grid;
+  gap: 18px;
+  grid-template-columns: minmax(0, 1.75fr) minmax(290px, 0.8fr);
+}
+.sales-chart-column,
+.sales-report-aside {
+  min-width: 0;
+}
+.sales-section-heading {
+  align-items: end;
+  display: flex;
+  justify-content: space-between;
+  margin: 0 0 10px;
+}
+.sales-section-heading h2,
+.top-products-card .card-header h2,
+.report-table-card .card-header h2 {
+  color: #253743;
+  font-size: 0.95rem;
+  font-weight: 700;
+  margin: 0;
+}
+.sales-section-heading p {
+  color: var(--muted);
+  font-size: 0.74rem;
+  margin: 3px 0 0;
+}
+.sales-report-aside {
+  display: grid;
+  gap: 14px;
+}
+.sales-page .chart-card {
+  box-shadow: 0 2px 8px rgba(23, 36, 58, 0.035);
+  height: 100%;
+}
+.sales-page .chart-card .card-header,
+.sales-page .top-products-card .card-header {
+  min-height: 74px;
+  padding: 14px 16px !important;
+}
+.sales-page .chart-card h5 {
+  font-size: 0.86rem;
+}
+.sales-page .chart-card .card-header small,
+.top-products-card .card-header small {
+  display: block;
+  font-size: 0.7rem;
+  margin-top: 4px;
+}
+.sales-page .chart-card .card-body {
+  padding: 12px 14px;
+}
+.sales-page .chart-container {
+  height: 248px !important;
+  min-height: 0;
 }
 .report-metric:nth-child(2) strong {
   color: #4f72c8;
+.sales-report-header {
+  align-items: flex-end;
+  border-bottom: 1px solid var(--line);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 18px 24px;
+  justify-content: space-between;
+  padding: 4px 0 20px;
+}
+.sales-report-header h1 {
+  color: var(--ink);
+  font-family: "Space Grotesk", "Plus Jakarta Sans", sans-serif;
+  font-size: 1.65rem;
+  line-height: 1.2;
+  margin: 4px 0;
+}
+.sales-report-header p {
+  color: var(--muted);
+  font-size: 0.86rem;
+  margin: 0;
+}
+.sales-report-eyebrow {
+  color: var(--teal);
+  font-size: 0.66rem;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+}
 }
 .report-metric:nth-child(3) strong {
   color: #b8751b;
 }
 .report-metric:nth-child(4) strong {
   color: #c85f47;
+.report-toolbar-controls {
+  align-items: flex-end;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  justify-content: flex-end;
+}
+.report-period-filter {
+  color: var(--muted);
+  display: grid;
+  font-size: 0.72rem;
+  font-weight: 700;
+  gap: 4px;
+  min-width: 170px;
+}
+.report-period-filter .form-control {
+  min-height: 43px;
+}
 }
 .top-products-card .card-header,
 .report-table-card .card-header {
@@ -3037,8 +3150,21 @@ body.pos-receipt-open {
   padding: 9px 0;
 }
 .period-link,
+.sales-report-table-tools {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: flex-end;
+}
+.sales-bill-filter {
+  min-width: 160px;
+}
+.sales-report-table-tools .btn {
+  white-space: nowrap;
+}
 .bill-number-link {
-  background: transparent;
+  background: #f0f4f5;
   border: 0;
   color: var(--teal);
   padding: 0;
@@ -3060,35 +3186,6 @@ body.pos-receipt-open {
   display: flex;
   justify-content: space-between;
   padding: 9px 0;
-}
-.report-metric {
-  background: white;
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  box-shadow: 0 8px 20px rgba(23, 36, 58, 0.05);
-  padding: 18px 20px;
-  animation: metric-in 0.5s ease both;
-}
-.report-metric:nth-child(2) {
-  animation-delay: 0.08s;
-}
-.report-metric:nth-child(3) {
-  animation-delay: 0.16s;
-}
-.report-metric span,
-.report-metric strong {
-  display: block;
-}
-.report-metric span {
-  color: var(--muted);
-  font-size: 0.85rem;
-}
-.report-metric strong {
-  color: var(--teal);
-  font:
-    700 1.6rem "Space Grotesk",
-    sans-serif;
-  margin-top: 6px;
 }
 .report-bar-track {
   background: #e8eef2;
@@ -3447,19 +3544,17 @@ body.pos-receipt-open {
   }
 }
 @media (max-width: 768px) {
-  .report-hero {
-    padding: 22px;
-  }
-  .report-toolbar {
+  .sales-report-header {
     align-items: stretch;
     flex-direction: column;
-    gap: 10px;
+    gap: 14px;
   }
-  .report-toolbar-label {
-    padding-left: 2px;
+  .report-toolbar-controls {
+    align-items: end;
+    justify-content: space-between;
   }
-  .report-hero h1 {
-    font-size: 1.6rem;
+  .report-period-filter {
+    min-width: min(170px, 42%);
   }
   .report-metrics {
     grid-template-columns: repeat(2, 1fr);
@@ -3472,8 +3567,14 @@ body.pos-receipt-open {
     flex: 1;
     padding: 10px 8px;
   }
-  .bill-picker-card .form-select {
-    max-width: none;
+  .sales-analysis-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .sales-report-aside {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .sales-report-table-tools {
+    justify-content: flex-start;
     width: 100%;
   }
   .stocktake-search {
@@ -3543,11 +3644,36 @@ body.pos-receipt-open {
   box-shadow: 0 16px 34px rgba(23, 36, 58, 0.09) !important;
 }
 .section-toolbar {
+  .sales-bill-filter {
+    flex: 1 1 180px;
+  }
   display: flex;
   justify-content: flex-end;
   padding: 12px 14px 0;
 }
 .category-chip:hover,
+@media (max-width: 520px) {
+  .report-toolbar-controls {
+    align-items: stretch;
+    flex-direction: column;
+  }
+  .report-period-filter {
+    min-width: 0;
+  }
+  .sales-report-aside {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .report-metric {
+    min-height: 96px;
+    padding: 14px;
+  }
+  .report-metric strong {
+    font-size: 1.25rem;
+  }
+  .sales-report-table-tools > * {
+    flex: 1 1 100%;
+  }
+}
 .movement-badge:hover,
 .badge:hover {
   box-shadow: 0 4px 10px rgba(23, 36, 58, 0.12);
