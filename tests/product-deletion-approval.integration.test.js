@@ -123,7 +123,7 @@ test(
          (role_name, can_manage_inventory, can_manage_purchasing,
           can_manage_users, can_use_pos, can_view_sales, can_submit_stocktake)
          VALUES
-         ($1, true, true, false, true, true, true)
+         ($1, true, true, true, true, true, true)
          RETURNING role_name`,
         [invRole],
       );
@@ -138,6 +138,13 @@ test(
         );
         fixtureUsers.push(user.rows[0].user_id);
       }
+      const historicalSessionId = (
+        await pool.query(
+          `INSERT INTO stocktake_sessions (title, status, created_by)
+           VALUES ($1, 'approved', $2) RETURNING session_id`,
+          [`${prefix} historical stocktake`, fixtureUsers[0]],
+        )
+      ).rows[0].session_id;
 
       // Prod 1: For Submit, duplicate check, self-approval guard, rejection flow
       const prod1 = (
@@ -195,6 +202,7 @@ test(
           ...process.env,
           DB_NAME: testDatabase,
           PORT: String(port),
+          LOGIN_MAX_ATTEMPTS: "1",
           SESSION_SECRET: "delete-integration-test-session",
           NODE_ENV: "development",
         },
@@ -469,6 +477,115 @@ test(
       assert.ok(auditActions.includes("product.delete_requested"));
       assert.ok(auditActions.includes("product.delete_rejected"));
       assert.ok(auditActions.includes("product.deleted"));
+
+      await t.test(
+        "deactivates and reactivates users separately from soft deletion",
+        async () => {
+          const targetUserId = fixtureUsers[0];
+          const deactivate = await staff2Api(
+            `/api/users/${targetUserId}/status`,
+            { method: "PATCH", body: { is_active: false } },
+          );
+          assert.equal(deactivate.status, 200, deactivate.body.message);
+
+          const activeUsers = await staff2Api("/api/users");
+          assert.equal(
+            activeUsers.body.some((user) => user.user_id === targetUserId),
+            false,
+          );
+          const disabledUsers = await staff2Api("/api/users/disabled");
+          assert.equal(
+            disabledUsers.body.some((user) => user.user_id === targetUserId),
+            true,
+          );
+
+          const userState = await pool.query(
+            "SELECT is_active FROM users WHERE user_id = $1",
+            [targetUserId],
+          );
+          assert.equal(userState.rows[0].is_active, false);
+          const history = await pool.query(
+            "SELECT created_by FROM stocktake_sessions WHERE session_id = $1",
+            [historicalSessionId],
+          );
+          assert.equal(Number(history.rows[0].created_by), targetUserId);
+
+          const existingSession = await staff1Api("/api/me");
+          assert.equal(existingSession.status, 401);
+          const disabledLogin = await fetch(`${baseUrl}/api/login`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              username: staff1Name,
+              password: "delete-integration-test",
+            }),
+          });
+          assert.equal(disabledLogin.status, 401);
+
+          const reactivate = await staff2Api(
+            `/api/users/${targetUserId}/status`,
+            { method: "PATCH", body: { is_active: true } },
+          );
+          assert.equal(reactivate.status, 200, reactivate.body.message);
+          assert.equal(reactivate.body.user.is_active, true);
+          await login(baseUrl, staff1Name);
+          const reactivatedDisabledUsers = await staff2Api(
+            "/api/users/disabled",
+          );
+          assert.equal(
+            reactivatedDisabledUsers.body.some(
+              (user) => user.user_id === targetUserId,
+            ),
+            false,
+          );
+          const reactivatedActiveUsers = await staff2Api("/api/users");
+          assert.equal(
+            reactivatedActiveUsers.body.some(
+              (user) => user.user_id === targetUserId,
+            ),
+            true,
+          );
+          const reactivatedUser = await pool.query(
+            "SELECT is_active FROM users WHERE user_id = $1",
+            [targetUserId],
+          );
+          assert.equal(reactivatedUser.rows[0].is_active, true);
+
+          const softDelete = await staff2Api(`/api/users/${targetUserId}`, {
+            method: "DELETE",
+          });
+          assert.equal(softDelete.status, 200, softDelete.body.message);
+          const deletedUser = await pool.query(
+            "SELECT is_active, is_deleted FROM users WHERE user_id = $1",
+            [targetUserId],
+          );
+          assert.equal(deletedUser.rows[0].is_active, false);
+          assert.equal(deletedUser.rows[0].is_deleted, true);
+          const retainedHistory = await pool.query(
+            "SELECT created_by FROM stocktake_sessions WHERE session_id = $1",
+            [historicalSessionId],
+          );
+          assert.equal(
+            Number(retainedHistory.rows[0].created_by),
+            targetUserId,
+          );
+
+          const deletedLogin = await fetch(`${baseUrl}/api/login`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              username: staff1Name,
+              password: "delete-integration-test",
+            }),
+          });
+          assert.equal(deletedLogin.status, 401);
+          const cannotReactivate = await staff2Api(
+            `/api/users/${targetUserId}/status`,
+            { method: "PATCH", body: { is_active: true } },
+          );
+          assert.equal(cannotReactivate.status, 409);
+        },
+      );
     } finally {
       await stopServer(child);
       try {
@@ -477,6 +594,13 @@ test(
           [`${prefix}%`],
         );
         const userIds = users.rows.map((row) => Number(row.user_id));
+        const stocktakeSessions = await pool.query(
+          "SELECT session_id FROM stocktake_sessions WHERE created_by = ANY($1::int[])",
+          [userIds],
+        );
+        const stocktakeSessionIds = stocktakeSessions.rows.map((row) =>
+          Number(row.session_id),
+        );
         const products = await pool.query(
           "SELECT product_id FROM products WHERE sku LIKE $1",
           [`${prefix}-%`],
@@ -515,6 +639,17 @@ test(
           await pool.query(
             "DELETE FROM product_delete_requests WHERE request_id = ANY($1::bigint[])",
             [reqIds],
+          );
+        }
+
+        if (stocktakeSessionIds.length) {
+          await pool.query(
+            "DELETE FROM stocktake_session_items WHERE session_id = ANY($1::bigint[])",
+            [stocktakeSessionIds],
+          );
+          await pool.query(
+            "DELETE FROM stocktake_sessions WHERE session_id = ANY($1::bigint[])",
+            [stocktakeSessionIds],
           );
         }
 

@@ -58,6 +58,84 @@
         border-radius: 8px;
         padding: 10px 12px;
       }
+      .user-list-toolbar {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 16px;
+        flex-wrap: wrap;
+        margin-bottom: 16px;
+      }
+      .user-list-actions {
+        display: flex;
+        justify-content: flex-end;
+        align-items: center;
+        gap: 10px;
+        flex: 1 1 440px;
+      }
+      .user-list-actions .user-search {
+        width: min(100%, 270px);
+      }
+      .user-list-actions a.disabled-users-link {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 10px;
+        min-height: 40px;
+        padding: 7px 12px;
+        border: 1px solid var(--teal);
+        border-radius: 8px;
+        background: var(--teal);
+        color: #fff;
+        font-size: 0.875rem;
+        font-weight: 700;
+        text-decoration: none;
+        white-space: nowrap;
+        transition:
+          background 0.2s ease,
+          box-shadow 0.2s ease,
+          transform 0.2s ease;
+      }
+      .user-list-actions a.disabled-users-link:hover {
+        background: #076c77;
+        color: #fff;
+        box-shadow: 0 5px 14px rgba(8, 127, 140, 0.2);
+        transform: translateY(-1px);
+      }
+      .disabled-users-link:focus-visible {
+        outline: 3px solid rgba(8, 127, 140, 0.25);
+        outline-offset: 2px;
+      }
+      .disabled-users-count {
+        display: inline-grid;
+        place-items: center;
+        min-width: 24px;
+        height: 24px;
+        padding: 0 6px;
+        border-radius: 6px;
+        background: rgba(255, 255, 255, 0.18);
+        font-size: 0.75rem;
+        line-height: 1;
+      }
+      .disabled-users-arrow {
+        font-size: 1.15rem;
+        line-height: 1;
+        opacity: 0.8;
+      }
+      @media (max-width: 575.98px) {
+        .user-list-actions {
+          flex: 1 1 100%;
+          flex-wrap: wrap;
+        }
+        .user-list-actions .user-search,
+        .disabled-users-link {
+          width: 100%;
+          max-width: none;
+        }
+        .disabled-users-link {
+          justify-content: space-between;
+        }
+      }
       @keyframes page-enter {
         from {
           opacity: 0;
@@ -213,17 +291,24 @@
         <!-- ตารางรายชื่อผู้ใช้งาน -->
         <div class="col-md-8">
           <div class="card card-custom p-3">
-            <div
-              class="d-flex justify-content-between align-items-center gap-2 flex-wrap mb-3"
-            >
-              <h6 class="fw-bold mb-0">รายชื่อผู้ใช้ทั้งหมด</h6>
-              <input
-                id="user-search"
-                class="form-control form-control-sm user-search"
-                type="search"
-                placeholder="ค้นหาชื่อผู้ใช้หรือ Role"
-                autocomplete="off"
-              />
+            <div class="user-list-toolbar">
+              <h6 class="fw-bold mb-0">บัญชีที่ใช้งานอยู่</h6>
+              <div class="user-list-actions">
+                <input
+                  id="user-search"
+                  class="form-control form-control-sm user-search"
+                  type="search"
+                  placeholder="ค้นหาชื่อ, ID หรือ Role"
+                  autocomplete="off"
+                />
+                <a class="disabled-users-link" href="/disabled-users.html">
+                  <span>บัญชีที่ปิดใช้งาน</span>
+                  <span id="disabled-user-count" class="disabled-users-count"
+                    >0</span
+                  >
+                  <span class="disabled-users-arrow" aria-hidden="true">›</span>
+                </a>
+              </div>
             </div>
             <div class="table-responsive">
               <table class="table table-hover align-middle">
@@ -653,7 +738,10 @@
           ×
         </button>
         <div class="receive-modal-icon delete-confirm-icon">!</div>
-        <div class="receive-modal-kicker delete-confirm-kicker">
+        <div
+          class="receive-modal-kicker delete-confirm-kicker"
+          id="delete-confirm-kicker"
+        >
           DELETE ITEM
         </div>
         <h2 id="delete-confirm-title">ยืนยันการลบ</h2>
@@ -661,7 +749,7 @@
           การลบรายการนี้ไม่สามารถเรียกคืนได้
         </p>
         <div class="delete-confirm-summary">
-          <span>รายการที่จะลบ</span>
+          <span id="delete-confirm-label">รายการที่จะลบ</span>
           <strong id="delete-confirm-name"></strong>
         </div>
         <div class="receive-modal-actions">
@@ -728,6 +816,8 @@
         "user.created": "เพิ่มผู้ใช้",
         "user.updated": "แก้ไขผู้ใช้",
         "user.deleted": "ลบผู้ใช้",
+        "user.deactivated": "ปิดใช้งานผู้ใช้",
+        "user.activated": "เปิดใช้งานผู้ใช้",
       };
       const auditEntityLabels = {
         product: "สินค้า",
@@ -1366,6 +1456,14 @@
         if (log.action === "user.deleted") {
           return `ลบ ${details.firstName || ""} ${details.lastName || ""} (${details.username || "ผู้ใช้"}) · Role ${details.role || "-"}`.trim();
         }
+        if (
+          log.action === "user.deactivated" ||
+          log.action === "user.activated"
+        ) {
+          const action =
+            log.action === "user.activated" ? "เปิดใช้งาน" : "ปิดใช้งาน";
+          return `${action} ${details.username || "ผู้ใช้"} · Role ${details.role || "-"}`;
+        }
         if (log.action === "role.updated") {
           return `แก้ไข Role${details.previousName ? ` เดิมคือ ${details.previousName}` : ""}`;
         }
@@ -1517,12 +1615,38 @@
       function openDeleteModal(type, id, label) {
         pendingDelete = { type, id };
         document.getElementById("delete-confirm-name").textContent = label;
+        const isUser = type === "user";
+        document.getElementById("delete-confirm-kicker").textContent = isUser
+          ? "USER ACCESS"
+          : "DELETE ITEM";
+        document.getElementById("delete-confirm-title").textContent = isUser
+          ? "ปิดใช้งานบัญชีผู้ใช้"
+          : "ยืนยันการลบ";
+        document.getElementById("delete-confirm-copy").textContent = isUser
+          ? "บัญชีจะเข้าสู่ระบบไม่ได้ และย้ายไปอยู่ในรายชื่อบัญชีที่ปิดใช้งาน ซึ่งสามารถเปิดใช้งานกลับได้ภายหลัง"
+          : "การลบรายการนี้ไม่สามารถเรียกคืนได้";
+        document.getElementById("delete-confirm-label").textContent = isUser
+          ? "บัญชีที่จะปิดใช้งาน"
+          : "รายการที่จะลบ";
+        document.getElementById("confirm-delete-button").textContent = isUser
+          ? "ปิดใช้งานบัญชี"
+          : "ยืนยันการลบ";
         document.getElementById("delete-confirm-modal").hidden = false;
         document.getElementById("confirm-delete-button").focus();
       }
 
       function closeDeleteModal() {
         document.getElementById("delete-confirm-modal").hidden = true;
+        document.getElementById("delete-confirm-kicker").textContent =
+          "DELETE ITEM";
+        document.getElementById("delete-confirm-title").textContent =
+          "ยืนยันการลบ";
+        document.getElementById("delete-confirm-copy").textContent =
+          "การลบรายการนี้ไม่สามารถเรียกคืนได้";
+        document.getElementById("delete-confirm-label").textContent =
+          "รายการที่จะลบ";
+        document.getElementById("confirm-delete-button").textContent =
+          "ยืนยันการลบ";
         pendingDelete = null;
       }
 
@@ -1532,9 +1656,15 @@
         const { type, id } = pendingDelete;
         const button = document.getElementById("confirm-delete-button");
         button.disabled = true;
-        const endpoint =
-          type === "role" ? `/api/roles/${id}` : `/api/users/${id}`;
-        const res = await fetch(endpoint, { method: "DELETE" });
+        const isUser = type === "user";
+        const endpoint = isUser
+          ? `/api/users/${id}/status`
+          : `/api/roles/${id}`;
+        const res = await fetch(endpoint, {
+          method: isUser ? "PATCH" : "DELETE",
+          headers: isUser ? { "Content-Type": "application/json" } : undefined,
+          body: isUser ? JSON.stringify({ is_active: false }) : undefined,
+        });
         const result = await res.json();
         button.disabled = false;
         closeDeleteModal();
@@ -1548,10 +1678,18 @@
       // โหลดรายชื่อผู้ใช้
       async function loadUsers() {
         try {
-          const res = await fetch("/api/users");
+          const [res, disabledRes] = await Promise.all([
+            fetch("/api/users"),
+            fetch("/api/users/disabled"),
+          ]);
           if (!res.ok) throw new Error("ไม่มีสิทธิ์เข้าถึง");
 
           usersData = await res.json();
+          if (disabledRes.ok) {
+            const disabledUsers = await disabledRes.json();
+            document.getElementById("disabled-user-count").textContent =
+              disabledUsers.length;
+          }
           renderUsers();
         } catch (err) {
           showToast(err.message, "error");
@@ -1565,7 +1703,7 @@
           .toLowerCase();
         const tbody = document.getElementById("userTableBody");
         const filteredUsers = usersData.filter((user) =>
-          `${user.username} ${user.first_name} ${user.last_name} ${user.role}`
+          `${user.user_id} ${user.username} ${user.first_name} ${user.last_name} ${user.role}`
             .toLowerCase()
             .includes(query),
         );
@@ -1580,7 +1718,7 @@
             ? user.user_id === currentUserId
               ? `<button class="btn btn-warning btn-sm me-1" onclick="editUser(${user.user_id})">แก้ไขตัวเอง</button><span class="badge text-bg-light border">บัญชีหลัก</span>`
               : '<span class="badge text-bg-light border">บัญชีหลัก · ป้องกัน</span>'
-            : `<button class="btn btn-warning btn-sm me-1" onclick="editUser(${user.user_id})">แก้ไข</button><button class="btn btn-outline-danger btn-sm user-delete-button" data-user-id="${user.user_id}">ลบ</button>`;
+            : `<button class="btn btn-warning btn-sm me-1" onclick="editUser(${user.user_id})">แก้ไข</button><button class="btn btn-outline-danger btn-sm user-deactivate-button" data-user-id="${user.user_id}">ปิดใช้งาน</button>`;
 
           tbody.innerHTML += `
             <tr>
@@ -1594,9 +1732,9 @@
             </tr>
           `;
         });
-        tbody.querySelectorAll(".user-delete-button").forEach((button) => {
+        tbody.querySelectorAll(".user-deactivate-button").forEach((button) => {
           button.addEventListener("click", () =>
-            deleteUser(Number(button.dataset.userId)),
+            deactivateUser(Number(button.dataset.userId)),
           );
         });
       }
@@ -1691,8 +1829,8 @@
           loadUsers();
         });
 
-      // ลบผู้ใช้
-      async function deleteUser(id) {
+      // ปิดใช้งานผู้ใช้
+      function deactivateUser(id) {
         const user = usersData.find((item) => item.user_id === id);
         const label = user ? `ผู้ใช้: ${user.username}` : `User ID: ${id}`;
         openDeleteModal("user", id, label);

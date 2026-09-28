@@ -66,12 +66,51 @@ const pool = new Pool({
   port: Number(process.env.DB_PORT || 5432),
 });
 
+app.use((req, res, next) => {
+  if (
+    !req.path.startsWith("/api/") ||
+    req.path === "/api/login" ||
+    req.path === "/api/logout" ||
+    !req.session?.user
+  ) {
+    return next();
+  }
+
+  pool
+    .query("SELECT is_active, is_deleted FROM users WHERE user_id = $1", [
+      req.session.user.id,
+    ])
+    .then((result) => {
+      if (result.rows[0]?.is_active && !result.rows[0]?.is_deleted)
+        return next();
+      req.session.destroy((error) => {
+        if (error) {
+          return res.status(500).json({ message: "ออกจากระบบไม่สำเร็จ" });
+        }
+        res.clearCookie("connect.sid", {
+          httpOnly: true,
+          sameSite: "lax",
+          secure: isProduction,
+        });
+        return res
+          .status(401)
+          .json({ message: "บัญชีนี้ถูกปิดใช้งาน กรุณาติดต่อผู้ดูแลระบบ" });
+      });
+    })
+    .catch((error) => {
+      console.error("Active user check failed:", error.message);
+      res.status(500).json({ message: "ไม่สามารถตรวจสอบสถานะผู้ใช้ได้" });
+    });
+});
+
 async function ensureSalesSellerColumn() {
   await pool.query(`
     ALTER TABLE users
     ADD COLUMN IF NOT EXISTS first_name VARCHAR(100) NOT NULL DEFAULT '',
     ADD COLUMN IF NOT EXISTS last_name VARCHAR(100) NOT NULL DEFAULT '',
-    ADD COLUMN IF NOT EXISTS is_protected BOOLEAN NOT NULL DEFAULT false
+    ADD COLUMN IF NOT EXISTS is_protected BOOLEAN NOT NULL DEFAULT false,
+    ADD COLUMN IF NOT EXISTS is_active BOOLEAN NOT NULL DEFAULT true,
+    ADD COLUMN IF NOT EXISTS is_deleted BOOLEAN NOT NULL DEFAULT false
   `);
   await pool.query(`
     ALTER TABLE products
@@ -417,6 +456,13 @@ function recordLoginFailure(key) {
   loginAttempts.set(key, attempt);
 }
 
+function clearLoginAttemptsForUsername(username) {
+  const suffix = `:${String(username).toLowerCase()}`;
+  for (const key of loginAttempts.keys()) {
+    if (key.endsWith(suffix)) loginAttempts.delete(key);
+  }
+}
+
 async function writeAuditLog(
   executor,
   { userId, action, entityType, entityId, details = {} },
@@ -678,13 +724,14 @@ app.post("/api/login", async (req, res) => {
   }
   const attemptKey = loginAttemptKey(req, username);
   if (isLoginBlocked(attemptKey)) {
+    const retryMinutes = Math.max(1, Math.ceil(LOGIN_WINDOW_MS / 60000));
     return res.status(429).json({
-      message: "Too many sign-in attempts. Please try again in a few minutes.",
+      message: `Too many sign-in attempts. Please wait ${retryMinutes} ${retryMinutes === 1 ? "minute" : "minutes"} before trying again.`,
     });
   }
   try {
     const result = await pool.query(
-      "SELECT user_id, username, first_name, last_name, password_hash, role FROM users WHERE LOWER(username) = LOWER($1)",
+      "SELECT user_id, username, first_name, last_name, password_hash, role FROM users WHERE LOWER(username) = LOWER($1) AND is_active = true AND is_deleted = false",
       [username],
     );
     if (result.rows.length > 0) {
@@ -4283,12 +4330,26 @@ app.get("/api/audit-logs", requireLogin, requireAdmin, async (req, res) => {
 app.get("/api/users", requireLogin, requireAdmin, async (req, res) => {
   try {
     const result = await pool.query(
-      "SELECT user_id, username, first_name, last_name, role, is_protected FROM users ORDER BY user_id ASC",
+      "SELECT user_id, username, first_name, last_name, role, is_protected, is_active FROM users WHERE is_active = true AND is_deleted = false ORDER BY user_id ASC",
     );
     res.json(result.rows);
   } catch (err) {
     console.error("Error fetching users:", err);
     console.error(err);
+    res.status(500).json({
+      message: isProduction ? "เกิดข้อผิดพลาดภายในระบบ" : err.message,
+    });
+  }
+});
+
+app.get("/api/users/disabled", requireLogin, requireAdmin, async (req, res) => {
+  try {
+    const result = await pool.query(
+      "SELECT user_id, username, first_name, last_name, role FROM users WHERE is_active = false AND is_deleted = false ORDER BY user_id ASC",
+    );
+    res.json(result.rows);
+  } catch (err) {
+    console.error("Error fetching disabled users:", err.message);
     res.status(500).json({
       message: isProduction ? "เกิดข้อผิดพลาดภายในระบบ" : err.message,
     });
@@ -4301,7 +4362,8 @@ app.get("/api/roles", requireLogin, requireAdmin, async (req, res) => {
       `SELECT r.role_name, r.can_manage_inventory, r.can_manage_purchasing,
               r.can_manage_users, r.can_use_pos, r.can_view_sales,
               r.can_submit_stocktake, COUNT(u.user_id)::int AS user_count
-       FROM roles r LEFT JOIN users u ON LOWER(u.role) = LOWER(r.role_name)
+       FROM roles r LEFT JOIN users u
+         ON LOWER(u.role) = LOWER(r.role_name) AND u.is_active = true AND u.is_deleted = false
             GROUP BY r.role_name, r.can_manage_inventory, r.can_manage_purchasing, r.can_manage_users, r.can_use_pos, r.can_view_sales, r.can_submit_stocktake
        ORDER BY r.role_name ASC`,
     );
@@ -4424,7 +4486,7 @@ app.put("/api/roles/:name", requireLogin, requireAdmin, async (req, res) => {
     }
     if (roleName !== oldName)
       await client.query(
-        "UPDATE users SET role = $1 WHERE LOWER(role) = LOWER($2)",
+        "UPDATE users SET role = $1 WHERE LOWER(role) = LOWER($2) AND is_deleted = false",
         [roleName, oldName],
       );
     await writeAuditLog(client, {
@@ -4455,7 +4517,7 @@ app.delete("/api/roles/:name", requireLogin, requireAdmin, async (req, res) => {
     .toLowerCase();
   try {
     const used = await pool.query(
-      "SELECT COUNT(*)::int AS count FROM users WHERE LOWER(role) = LOWER($1)",
+      "SELECT COUNT(*)::int AS count FROM users WHERE LOWER(role) = LOWER($1) AND is_deleted = false",
       [roleName],
     );
     if (used.rows[0].count > 0)
@@ -4577,11 +4639,16 @@ app.put("/api/users/:id", requireLogin, requireAdmin, async (req, res) => {
   }
   try {
     const existingUser = await pool.query(
-      "SELECT username, first_name, last_name, role, is_protected FROM users WHERE user_id = $1",
+      "SELECT username, first_name, last_name, role, is_protected, is_deleted FROM users WHERE user_id = $1",
       [id],
     );
     if (!existingUser.rows.length) {
       return res.status(404).json({ message: "ไม่พบผู้ใช้งาน" });
+    }
+    if (existingUser.rows[0].is_deleted) {
+      return res
+        .status(409)
+        .json({ message: "ไม่สามารถแก้ไขบัญชีที่ลบแล้วได้" });
     }
     if (
       existingUser.rows[0].is_protected &&
@@ -4674,7 +4741,9 @@ app.delete("/api/users/:id", requireLogin, requireAdmin, async (req, res) => {
 
   try {
     const result = await pool.query(
-      "DELETE FROM users WHERE user_id = $1 AND is_protected = false RETURNING user_id, username, role",
+      `UPDATE users SET is_active = false, is_deleted = true
+       WHERE user_id = $1 AND is_protected = false AND is_deleted = false
+       RETURNING user_id, username, role`,
       [id],
     );
     if (result.rows.length === 0) {
@@ -4687,6 +4756,13 @@ app.delete("/api/users/:id", requireLogin, requireAdmin, async (req, res) => {
           message: "ไม่สามารถลบบัญชี Admin หลักที่ได้รับการป้องกันได้",
         });
       }
+      const inactiveUser = await pool.query(
+        "SELECT is_deleted FROM users WHERE user_id = $1 AND is_active = false",
+        [id],
+      );
+      if (inactiveUser.rows[0]?.is_deleted) {
+        return res.status(409).json({ message: "ผู้ใช้นี้ถูกลบแล้ว" });
+      }
       return res.status(404).json({ message: "ไม่พบผู้ใช้งาน" });
     }
     await writeAuditLog(pool, {
@@ -4696,7 +4772,7 @@ app.delete("/api/users/:id", requireLogin, requireAdmin, async (req, res) => {
       entityId: id,
       details: { username: result.rows[0].username, role: result.rows[0].role },
     });
-    res.json({ message: "ลบผู้ใช้งานสำเร็จ" });
+    res.json({ message: "ลบบัญชีผู้ใช้แล้ว โดยเก็บประวัติที่เกี่ยวข้องไว้" });
   } catch (err) {
     console.error(err);
     res.status(500).json({
@@ -4704,6 +4780,68 @@ app.delete("/api/users/:id", requireLogin, requireAdmin, async (req, res) => {
     });
   }
 });
+
+app.patch(
+  "/api/users/:id/status",
+  requireLogin,
+  requireAdmin,
+  async (req, res) => {
+    const { id } = req.params;
+    const isActive = req.body?.is_active;
+    if (typeof isActive !== "boolean") {
+      return res.status(400).json({ message: "สถานะผู้ใช้ไม่ถูกต้อง" });
+    }
+    if (!isActive && Number(id) === req.session.user.id) {
+      return res.status(400).json({
+        message: "ไม่สามารถปิดใช้งานบัญชีผู้ใช้ที่กำลังใช้งานอยู่ได้",
+      });
+    }
+
+    try {
+      const result = await pool.query(
+        `UPDATE users SET is_active = $1
+         WHERE user_id = $2 AND is_protected = false AND is_deleted = false
+         RETURNING user_id, username, role, is_active`,
+        [isActive, id],
+      );
+      if (!result.rows.length) {
+        const existingUser = await pool.query(
+          "SELECT is_protected, is_deleted FROM users WHERE user_id = $1",
+          [id],
+        );
+        if (!existingUser.rows.length) {
+          return res.status(404).json({ message: "ไม่พบผู้ใช้งาน" });
+        }
+        if (existingUser.rows[0].is_deleted) {
+          return res
+            .status(409)
+            .json({ message: "ไม่สามารถเปิดใช้งานบัญชีที่ลบแล้วได้" });
+        }
+        return res.status(409).json({
+          message:
+            "ไม่สามารถเปลี่ยนสถานะบัญชี Admin หลักที่ได้รับการป้องกันได้",
+        });
+      }
+
+      const user = result.rows[0];
+      if (isActive) clearLoginAttemptsForUsername(user.username);
+      await writeAuditLog(pool, {
+        userId: req.session.user.id,
+        action: isActive ? "user.activated" : "user.deactivated",
+        entityType: "user",
+        entityId: id,
+        details: { username: user.username, role: user.role },
+      });
+      res.json({
+        message: isActive ? "เปิดใช้งานผู้ใช้แล้ว" : "ปิดใช้งานผู้ใช้แล้ว",
+        user,
+      });
+    } catch (err) {
+      console.error("User status update failed:", err.message);
+      res.status(500).json({ message: "ไม่สามารถเปลี่ยนสถานะผู้ใช้ได้" });
+    }
+  },
+);
 
 // ─── Shop Settings ─────────────────────────────────────────────────────────
 // GET: any logged-in user can read (needed for receipts & slips)

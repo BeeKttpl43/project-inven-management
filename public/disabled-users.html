@@ -1,0 +1,234 @@
+<!doctype html>
+<html lang="th">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Stationery Depot | Disabled Users</title>
+    <link rel="icon" type="image/png" href="/logo.png" />
+    <link
+      href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="/styles.css" />
+    <script src="/nav-menu.js" defer></script>
+  </head>
+  <body style="visibility: hidden" class="bg-light">
+    <nav class="navbar navbar-dark mb-4">
+      <div class="container-fluid px-4">
+        <a
+          href="/index.html"
+          class="navbar-brand text-decoration-none d-flex align-items-center gap-2"
+        >
+          <img src="/logo.png" class="navbar-logo-img" alt="ALLin Shop" />
+          <span class="shop-name-text">ALLin shop</span>
+          <span
+            style="color: #e2e8f0; font-size: 0.85em; font-weight: 500"
+            class="ms-1"
+            >| Disabled Users</span
+          >
+        </a>
+        <div class="navbar-actions text-white">
+          <a id="inventory-nav-link" href="/index.html" class="nav-link-btn"
+            >Inventory</a
+          >
+          <a
+            id="purchasing-nav-link"
+            href="/purchasing.html"
+            class="nav-link-btn"
+            >Purchasing</a
+          >
+          <a id="receiving-nav-link" href="/receiving.html" class="nav-link-btn"
+            >Receiving</a
+          >
+          <a id="sales-nav-link" href="/sales.html" class="nav-link-btn"
+            >Sales Reports</a
+          >
+          <a id="pos-nav-link" href="/pos.html" class="nav-link-btn"
+            >Point of Sale</a
+          >
+          <a id="users-nav-link" href="/users.html" class="nav-link-btn"
+            >Staff Management</a
+          >
+        </div>
+        <div
+          class="navbar-account text-white d-flex align-items-center flex-wrap gap-2"
+        >
+          <span>User: <strong id="currentUserDisplay">loading...</strong></span>
+          <button onclick="logout()" class="btn btn-outline-light btn-sm">
+            Sign out
+          </button>
+        </div>
+      </div>
+    </nav>
+
+    <main class="container-fluid px-4 page-enter pb-5">
+      <section class="card card-custom p-3">
+        <div
+          class="d-flex justify-content-between align-items-center gap-2 flex-wrap mb-3"
+        >
+          <div>
+            <h1 class="h5 fw-bold mb-1">บัญชีผู้ใช้ที่ปิดใช้งาน</h1>
+            <span class="text-muted small" id="disabled-user-count"
+              >0 บัญชี</span
+            >
+          </div>
+          <input
+            id="disabled-user-search"
+            class="form-control form-control-sm user-search"
+            type="search"
+            placeholder="ค้นหาชื่อผู้ใช้หรือเลข ID"
+            autocomplete="off"
+            aria-label="ค้นหาชื่อผู้ใช้หรือเลข ID"
+          />
+        </div>
+        <div id="disabled-user-error" class="alert alert-danger d-none"></div>
+        <div class="table-responsive">
+          <table class="table table-hover align-middle mb-0">
+            <thead class="table-light">
+              <tr>
+                <th>ID</th>
+                <th>ชื่อผู้ใช้</th>
+                <th>ชื่อ - นามสกุล</th>
+                <th>สิทธิ์ (Role)</th>
+                <th class="text-end">จัดการ</th>
+              </tr>
+            </thead>
+            <tbody id="disabled-user-table"></tbody>
+          </table>
+        </div>
+      </section>
+    </main>
+
+    <script>
+      let disabledUsers = [];
+
+      async function checkAuth() {
+        try {
+          const response = await fetch("/api/me", { cache: "no-store" });
+          const session = await response.json();
+          if (!session.loggedIn) {
+            window.location.replace("/login.html");
+            return;
+          }
+          if (!session.permissions?.can_manage_users) {
+            window.location.replace("/pos.html");
+            return;
+          }
+          document.getElementById("currentUserDisplay").textContent =
+            `${session.user.username} (${session.user.role})`;
+          document.body.style.visibility = "visible";
+          await loadDisabledUsers();
+        } catch {
+          window.location.replace("/login.html");
+        }
+      }
+
+      async function loadDisabledUsers() {
+        const error = document.getElementById("disabled-user-error");
+        error.classList.add("d-none");
+        try {
+          const response = await fetch("/api/users/disabled", {
+            cache: "no-store",
+          });
+          const result = await response.json();
+          if (!response.ok)
+            throw new Error(result.message || "โหลดรายชื่อไม่สำเร็จ");
+          disabledUsers = result;
+          renderDisabledUsers();
+        } catch (loadError) {
+          error.textContent = loadError.message;
+          error.classList.remove("d-none");
+        }
+      }
+
+      function renderDisabledUsers() {
+        const query = document
+          .getElementById("disabled-user-search")
+          .value.trim()
+          .toLowerCase();
+        const users = disabledUsers.filter((user) =>
+          `${user.user_id} ${user.username} ${user.first_name} ${user.last_name}`
+            .toLowerCase()
+            .includes(query),
+        );
+        const table = document.getElementById("disabled-user-table");
+        table.replaceChildren();
+        document.getElementById("disabled-user-count").textContent =
+          `${disabledUsers.length} บัญชี`;
+
+        if (!users.length) {
+          const row = document.createElement("tr");
+          const cell = document.createElement("td");
+          cell.colSpan = 5;
+          cell.className = "text-center text-muted py-4";
+          cell.textContent = query
+            ? "ไม่พบรายชื่อที่ค้นหา"
+            : "ไม่มีบัญชีที่ปิดใช้งาน";
+          row.append(cell);
+          table.append(row);
+          return;
+        }
+
+        users.forEach((user) => {
+          const row = document.createElement("tr");
+          const values = [
+            user.user_id,
+            user.username,
+            `${user.first_name || "-"} ${user.last_name || ""}`.trim(),
+            user.role.toUpperCase(),
+          ];
+          values.forEach((value) => {
+            const cell = document.createElement("td");
+            cell.textContent = value;
+            row.append(cell);
+          });
+          const actionCell = document.createElement("td");
+          actionCell.className = "text-end";
+          const activateButton = document.createElement("button");
+          activateButton.type = "button";
+          activateButton.className = "btn btn-outline-success btn-sm";
+          activateButton.textContent = "เปิดใช้งาน";
+          activateButton.addEventListener("click", () =>
+            activateUser(user.user_id, activateButton),
+          );
+          actionCell.append(activateButton);
+          row.append(actionCell);
+          table.append(row);
+        });
+      }
+
+      async function activateUser(userId, button) {
+        button.disabled = true;
+        try {
+          const response = await fetch(`/api/users/${userId}/status`, {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ is_active: true }),
+          });
+          const result = await response.json();
+          if (!response.ok)
+            throw new Error(result.message || "เปิดใช้งานไม่สำเร็จ");
+          disabledUsers = disabledUsers.filter(
+            (user) => user.user_id !== userId,
+          );
+          renderDisabledUsers();
+        } catch (error) {
+          button.disabled = false;
+          const errorBox = document.getElementById("disabled-user-error");
+          errorBox.textContent = error.message;
+          errorBox.classList.remove("d-none");
+        }
+      }
+
+      async function logout() {
+        await fetch("/api/logout", { method: "POST" });
+        window.location.replace("/login.html");
+      }
+
+      document
+        .getElementById("disabled-user-search")
+        .addEventListener("input", renderDisabledUsers);
+      checkAuth();
+    </script>
+  </body>
+</html>
