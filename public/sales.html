@@ -4,26 +4,30 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Stationery Depot | Sales Analytics</title>
-    <link
-      rel="icon"
-      type="image/png"
-      href="/logo.png"
-    />
+    <link rel="icon" type="image/png" href="/logo.png" />
     <link
       href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css"
       rel="stylesheet"
     />
     <link rel="stylesheet" href="/styles.css" />
+    <script src="/nav-menu.js" defer></script>
     <script src="/formatters.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
   </head>
-  <body style="visibility:hidden" class="bg-light">
+  <body style="visibility: hidden" class="bg-light">
     <nav class="navbar navbar-dark mb-4">
       <div class="container">
-        <a href="/index.html" class="navbar-brand text-decoration-none d-flex align-items-center gap-2">
+        <a
+          href="/index.html"
+          class="navbar-brand text-decoration-none d-flex align-items-center gap-2"
+        >
           <img src="/logo.png" class="navbar-logo-img" alt="ALLin Shop" />
           <span class="shop-name-text">ALLin shop</span>
-          <span style="color: #e2e8f0; font-size: 0.85em; font-weight: 500;" class="ms-1">| Sales Analytics</span>
+          <span
+            style="color: #e2e8f0; font-size: 0.85em; font-weight: 500"
+            class="ms-1"
+            >| Sales Analytics</span
+          >
         </a>
         <div
           class="navbar-actions text-white d-flex align-items-center flex-wrap gap-2"
@@ -59,7 +63,16 @@
           </p>
         </div>
         <div class="report-icon">
-          <svg width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M18 20V10M12 20V4M6 20v-6"/></svg>
+          <svg
+            width="24"
+            height="24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            viewBox="0 0 24 24"
+          >
+            <path d="M18 20V10M12 20V4M6 20v-6" />
+          </svg>
         </div>
       </section>
 
@@ -89,10 +102,12 @@
           <span>กำไรโดยประมาณ</span><strong id="report-profit">0.00 ฿</strong>
         </div>
         <div class="report-metric">
-          <span>ต้นทุนสินค้าสั่งซื้อ</span><strong id="report-purchasing-cost">0.00 ฿</strong>
+          <span>ต้นทุนสินค้าสั่งซื้อ</span
+          ><strong id="report-purchasing-cost">0.00 ฿</strong>
         </div>
         <div class="report-metric">
-          <span>มูลค่าสต็อกคงเหลือ</span><strong id="report-inventory-value">0.00 ฿</strong>
+          <span>มูลค่าสต็อกคงเหลือ</span
+          ><strong id="report-inventory-value">0.00 ฿</strong>
         </div>
       </section>
 
@@ -102,23 +117,55 @@
           <!-- Daily Sales Chart Card -->
           <div class="col-lg-6">
             <div class="card border-0 shadow-sm chart-card h-100">
-              <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
+              <div
+                class="card-header bg-white py-3 d-flex justify-content-between align-items-center flex-wrap gap-2"
+              >
                 <div>
                   <h5 class="mb-0 d-flex align-items-center gap-2 fw-semibold">
-                    <span class="text-primary d-inline-flex align-items-center justify-content-center bg-primary-subtle rounded-2 p-1">
-                      <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M18 20V10M12 20V4M6 20v-6"/></svg>
+                    <span
+                      class="text-primary d-inline-flex align-items-center justify-content-center bg-primary-subtle rounded-2 p-1"
+                    >
+                      <svg
+                        width="18"
+                        height="18"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="2"
+                        viewBox="0 0 24 24"
+                      >
+                        <path d="M18 20V10M12 20V4M6 20v-6" />
+                      </svg>
                     </span>
                     ยอดขายรายวัน (Daily Sales)
                   </h5>
-                  <small class="text-muted">แนวโน้มยอดขายและจำนวนบิลในแต่ละวัน</small>
+                  <small class="text-muted"
+                    >แนวโน้มยอดขายและจำนวนบิลในแต่ละวัน</small
+                  >
                 </div>
                 <div class="btn-group btn-group-sm" role="group">
-                  <button type="button" class="btn btn-outline-secondary active" id="btn-daily-14" onclick="switchDailyRange(14)">14 วัน</button>
-                  <button type="button" class="btn btn-outline-secondary" id="btn-daily-30" onclick="switchDailyRange(30)">30 วัน</button>
+                  <button
+                    type="button"
+                    class="btn btn-outline-secondary active"
+                    id="btn-daily-14"
+                    onclick="switchDailyRange(14)"
+                  >
+                    14 วัน
+                  </button>
+                  <button
+                    type="button"
+                    class="btn btn-outline-secondary"
+                    id="btn-daily-30"
+                    onclick="switchDailyRange(30)"
+                  >
+                    30 วัน
+                  </button>
                 </div>
               </div>
               <div class="card-body">
-                <div class="chart-container" style="position: relative; height: 290px;">
+                <div
+                  class="chart-container"
+                  style="position: relative; height: 290px"
+                >
                   <canvas id="dailySalesChart"></canvas>
                 </div>
               </div>
@@ -128,23 +175,65 @@
           <!-- Monthly Sales Chart Card -->
           <div class="col-lg-6">
             <div class="card border-0 shadow-sm chart-card h-100">
-              <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
+              <div
+                class="card-header bg-white py-3 d-flex justify-content-between align-items-center flex-wrap gap-2"
+              >
                 <div>
                   <h5 class="mb-0 d-flex align-items-center gap-2 fw-semibold">
-                    <span class="text-success d-inline-flex align-items-center justify-content-center bg-success-subtle rounded-2 p-1">
-                      <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+                    <span
+                      class="text-success d-inline-flex align-items-center justify-content-center bg-success-subtle rounded-2 p-1"
+                    >
+                      <svg
+                        width="18"
+                        height="18"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="2"
+                        viewBox="0 0 24 24"
+                      >
+                        <rect
+                          x="3"
+                          y="4"
+                          width="18"
+                          height="18"
+                          rx="2"
+                          ry="2"
+                        />
+                        <line x1="16" y1="2" x2="16" y2="6" />
+                        <line x1="8" y1="2" x2="8" y2="6" />
+                        <line x1="3" y1="10" x2="21" y2="10" />
+                      </svg>
                     </span>
                     ยอดขายรายเดือน (Monthly Sales)
                   </h5>
-                  <small class="text-muted">เปรียบเทียบยอดขายและกำไรย้อนหลัง 12 เดือน</small>
+                  <small class="text-muted"
+                    >เปรียบเทียบยอดขายและกำไรย้อนหลัง 12 เดือน</small
+                  >
                 </div>
                 <div class="btn-group btn-group-sm" role="group">
-                  <button type="button" class="btn btn-outline-secondary active" id="btn-monthly-revenue" onclick="switchMonthlyMetric('revenue')">ยอดขาย</button>
-                  <button type="button" class="btn btn-outline-secondary" id="btn-monthly-profit" onclick="switchMonthlyMetric('profit')">กำไร</button>
+                  <button
+                    type="button"
+                    class="btn btn-outline-secondary active"
+                    id="btn-monthly-revenue"
+                    onclick="switchMonthlyMetric('revenue')"
+                  >
+                    ยอดขาย
+                  </button>
+                  <button
+                    type="button"
+                    class="btn btn-outline-secondary"
+                    id="btn-monthly-profit"
+                    onclick="switchMonthlyMetric('profit')"
+                  >
+                    กำไร
+                  </button>
                 </div>
               </div>
               <div class="card-body">
-                <div class="chart-container" style="position: relative; height: 290px;">
+                <div
+                  class="chart-container"
+                  style="position: relative; height: 290px"
+                >
                   <canvas id="monthlySalesChart"></canvas>
                 </div>
               </div>
@@ -260,7 +349,7 @@
       async function checkAuth() {
         const response = await fetch("/api/me", { cache: "no-store" });
         const data = await response.json();
-        if (!data.loggedIn) return (window.location.replace("/login.html"));
+        if (!data.loggedIn) return window.location.replace("/login.html");
         document.getElementById("user-display").textContent =
           `${data.user.username} (${data.user.role})`;
         if (!data.permissions?.can_manage_inventory) {
@@ -273,13 +362,13 @@
           document.getElementById("pos-nav-link").style.display = "none";
         }
         const report = await loadReport();
-        if (report === false) return (window.location.replace("/pos.html"));
+        if (report === false) return window.location.replace("/pos.html");
         document.body.style.visibility = "visible";
-        fetch('/api/settings', { cache: 'no-store' })
+        fetch("/api/settings", { cache: "no-store" })
           .then((r) => r.json())
           .then((s) => {
             if (s.shop_name) {
-              const b = document.querySelector('.shop-name-text');
+              const b = document.querySelector(".shop-name-text");
               if (b) b.textContent = s.shop_name;
               document.title = `${s.shop_name} | Sales Analytics`;
             }
@@ -293,13 +382,17 @@
 
       async function loadFinancialOverview() {
         try {
-          const res = await fetch('/api/reports/financial-overview', { cache: 'no-store' });
+          const res = await fetch("/api/reports/financial-overview", {
+            cache: "no-store",
+          });
           if (!res.ok) return;
           const data = await res.json();
-          const pCost = document.getElementById('report-purchasing-cost');
-          const iVal = document.getElementById('report-inventory-value');
-          if (pCost) pCost.textContent = formatMoney(data.total_purchasing_cost || 0);
-          if (iVal) iVal.textContent = formatMoney(data.current_inventory_value || 0);
+          const pCost = document.getElementById("report-purchasing-cost");
+          const iVal = document.getElementById("report-inventory-value");
+          if (pCost)
+            pCost.textContent = formatMoney(data.total_purchasing_cost || 0);
+          if (iVal)
+            iVal.textContent = formatMoney(data.current_inventory_value || 0);
         } catch (e) {}
       }
 
@@ -308,12 +401,25 @@
       let monthlySalesChart = null;
       let chartRawData = { daily: [], monthly: [] };
       let currentDailyDays = 14;
-      let currentMonthlyMetric = 'revenue';
+      let currentMonthlyMetric = "revenue";
 
-      const THAI_MONTHS = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'];
+      const THAI_MONTHS = [
+        "ม.ค.",
+        "ก.พ.",
+        "มี.ค.",
+        "เม.ย.",
+        "พ.ค.",
+        "มิ.ย.",
+        "ก.ค.",
+        "ส.ค.",
+        "ก.ย.",
+        "ต.ค.",
+        "พ.ย.",
+        "ธ.ค.",
+      ];
 
       function formatThaiDateLabel(dateStr) {
-        if (!dateStr) return '';
+        if (!dateStr) return "";
         const d = new Date(dateStr);
         const day = d.getDate();
         const month = THAI_MONTHS[d.getMonth()];
@@ -321,7 +427,7 @@
       }
 
       function formatThaiMonthLabel(dateStr) {
-        if (!dateStr) return '';
+        if (!dateStr) return "";
         const d = new Date(dateStr);
         const month = THAI_MONTHS[d.getMonth()];
         const year = (d.getFullYear() + 543) % 100;
@@ -330,10 +436,13 @@
 
       async function loadSalesCharts() {
         try {
-          const res = await fetch(`/api/dashboard/sales-charts?days=${currentDailyDays}`, { cache: "no-store" });
+          const res = await fetch(
+            `/api/dashboard/sales-charts?days=${currentDailyDays}`,
+            { cache: "no-store" },
+          );
           if (!res.ok) return;
           chartRawData = await res.json();
-          
+
           renderDailySalesChart(chartRawData.daily || []);
           renderMonthlySalesChart(chartRawData.monthly || []);
         } catch (err) {
@@ -342,148 +451,159 @@
       }
 
       function renderDailySalesChart(dailyData) {
-        const canvas = document.getElementById('dailySalesChart');
+        const canvas = document.getElementById("dailySalesChart");
         if (!canvas) return;
-        const ctx = canvas.getContext('2d');
-        
-        const labels = dailyData.map(d => formatThaiDateLabel(d.sales_date));
-        const amounts = dailyData.map(d => parseFloat(d.total_amount || 0));
-        const bills = dailyData.map(d => parseInt(d.bill_count || 0));
+        const ctx = canvas.getContext("2d");
+
+        const labels = dailyData.map((d) => formatThaiDateLabel(d.sales_date));
+        const amounts = dailyData.map((d) => parseFloat(d.total_amount || 0));
+        const bills = dailyData.map((d) => parseInt(d.bill_count || 0));
 
         const gradient = ctx.createLinearGradient(0, 0, 0, 260);
-        gradient.addColorStop(0, 'rgba(8, 127, 140, 0.35)');
-        gradient.addColorStop(1, 'rgba(8, 127, 140, 0.01)');
+        gradient.addColorStop(0, "rgba(8, 127, 140, 0.35)");
+        gradient.addColorStop(1, "rgba(8, 127, 140, 0.01)");
 
         if (dailySalesChart) {
           dailySalesChart.destroy();
         }
 
         dailySalesChart = new Chart(ctx, {
-          type: 'line',
+          type: "line",
           data: {
             labels: labels,
             datasets: [
               {
-                label: 'ยอดขาย (บาท)',
+                label: "ยอดขาย (บาท)",
                 data: amounts,
-                borderColor: '#087f8c',
+                borderColor: "#087f8c",
                 borderWidth: 3,
                 backgroundColor: gradient,
                 fill: true,
                 tension: 0.35,
-                pointBackgroundColor: '#087f8c',
-                pointBorderColor: '#ffffff',
+                pointBackgroundColor: "#087f8c",
+                pointBorderColor: "#ffffff",
                 pointBorderWidth: 2,
                 pointRadius: 4,
                 pointHoverRadius: 6,
-                yAxisID: 'y'
+                yAxisID: "y",
               },
               {
-                label: 'จำนวนบิล',
+                label: "จำนวนบิล",
                 data: bills,
-                borderColor: '#e9785c',
+                borderColor: "#e9785c",
                 borderWidth: 2,
                 borderDash: [4, 4],
-                backgroundColor: 'transparent',
+                backgroundColor: "transparent",
                 fill: false,
                 tension: 0.2,
-                pointBackgroundColor: '#e9785c',
+                pointBackgroundColor: "#e9785c",
                 pointRadius: 3,
-                yAxisID: 'y1'
-              }
-            ]
+                yAxisID: "y1",
+              },
+            ],
           },
           options: {
             responsive: true,
             maintainAspectRatio: false,
             interaction: {
-              mode: 'index',
-              intersect: false
+              mode: "index",
+              intersect: false,
             },
             plugins: {
               legend: {
                 display: true,
-                position: 'top',
+                position: "top",
                 labels: {
                   usePointStyle: true,
-                  font: { family: 'DM Sans', size: 12 }
-                }
+                  font: { family: "DM Sans", size: 12 },
+                },
               },
               tooltip: {
                 callbacks: {
-                  label: function(context) {
-                    if (context.dataset.yAxisID === 'y') {
+                  label: function (context) {
+                    if (context.dataset.yAxisID === "y") {
                       return ` ยอดขาย: ${formatMoney(context.raw)}`;
                     }
                     return ` จำนวนบิล: ${context.raw} บิล`;
-                  }
-                }
-              }
+                  },
+                },
+              },
             },
             scales: {
               x: {
                 grid: { display: false },
-                ticks: { font: { family: 'DM Sans', size: 11 }, maxRotation: 0 }
+                ticks: {
+                  font: { family: "DM Sans", size: 11 },
+                  maxRotation: 0,
+                },
               },
               y: {
-                type: 'linear',
+                type: "linear",
                 display: true,
-                position: 'left',
-                grid: { color: 'rgba(0, 0, 0, 0.05)' },
+                position: "left",
+                grid: { color: "rgba(0, 0, 0, 0.05)" },
                 ticks: {
-                  font: { family: 'DM Sans', size: 11 },
-                  callback: function(val) {
-                    if (val >= 1000) return (val / 1000) + 'k ฿';
-                    return val + ' ฿';
-                  }
-                }
+                  font: { family: "DM Sans", size: 11 },
+                  callback: function (val) {
+                    if (val >= 1000) return val / 1000 + "k ฿";
+                    return val + " ฿";
+                  },
+                },
               },
               y1: {
-                type: 'linear',
+                type: "linear",
                 display: true,
-                position: 'right',
+                position: "right",
                 grid: { drawOnChartArea: false },
                 ticks: {
-                  font: { family: 'DM Sans', size: 11 },
+                  font: { family: "DM Sans", size: 11 },
                   stepSize: 1,
-                  precision: 0
-                }
-              }
-            }
-          }
+                  precision: 0,
+                },
+              },
+            },
+          },
         });
       }
 
       function renderMonthlySalesChart(monthlyData) {
-        const canvas = document.getElementById('monthlySalesChart');
+        const canvas = document.getElementById("monthlySalesChart");
         if (!canvas) return;
-        const ctx = canvas.getContext('2d');
-        
-        const labels = monthlyData.map(d => formatThaiMonthLabel(d.sales_month));
-        const isRevenue = currentMonthlyMetric === 'revenue';
-        const dataValues = monthlyData.map(d => isRevenue ? parseFloat(d.total_amount || 0) : parseFloat(d.total_profit || 0));
+        const ctx = canvas.getContext("2d");
 
-        const barColor = isRevenue ? '#17243a' : '#10b981';
-        const barHoverColor = isRevenue ? '#087f8c' : '#059669';
+        const labels = monthlyData.map((d) =>
+          formatThaiMonthLabel(d.sales_month),
+        );
+        const isRevenue = currentMonthlyMetric === "revenue";
+        const dataValues = monthlyData.map((d) =>
+          isRevenue
+            ? parseFloat(d.total_amount || 0)
+            : parseFloat(d.total_profit || 0),
+        );
+
+        const barColor = isRevenue ? "#17243a" : "#10b981";
+        const barHoverColor = isRevenue ? "#087f8c" : "#059669";
 
         if (monthlySalesChart) {
           monthlySalesChart.destroy();
         }
 
         monthlySalesChart = new Chart(ctx, {
-          type: 'bar',
+          type: "bar",
           data: {
             labels: labels,
             datasets: [
               {
-                label: isRevenue ? 'ยอดขายรายเดือน (บาท)' : 'กำไรโดยประมาณ (บาท)',
+                label: isRevenue
+                  ? "ยอดขายรายเดือน (บาท)"
+                  : "กำไรโดยประมาณ (บาท)",
                 data: dataValues,
                 backgroundColor: barColor,
                 hoverBackgroundColor: barHoverColor,
                 borderRadius: 6,
-                borderSkipped: false
-              }
-            ]
+                borderSkipped: false,
+              },
+            ],
           },
           options: {
             responsive: true,
@@ -491,56 +611,56 @@
             plugins: {
               legend: {
                 display: true,
-                position: 'top',
+                position: "top",
                 labels: {
                   usePointStyle: true,
-                  font: { family: 'DM Sans', size: 12 }
-                }
+                  font: { family: "DM Sans", size: 12 },
+                },
               },
               tooltip: {
                 callbacks: {
-                  label: function(context) {
-                    const labelName = isRevenue ? 'ยอดขาย' : 'กำไร';
+                  label: function (context) {
+                    const labelName = isRevenue ? "ยอดขาย" : "กำไร";
                     return ` ${labelName}: ${formatMoney(context.raw)}`;
-                  }
-                }
-              }
+                  },
+                },
+              },
             },
             scales: {
               x: {
                 grid: { display: false },
-                ticks: { font: { family: 'DM Sans', size: 11 } }
+                ticks: { font: { family: "DM Sans", size: 11 } },
               },
               y: {
-                grid: { color: 'rgba(0, 0, 0, 0.05)' },
+                grid: { color: "rgba(0, 0, 0, 0.05)" },
                 ticks: {
-                  font: { family: 'DM Sans', size: 11 },
-                  callback: function(val) {
-                    if (val >= 1000) return (val / 1000) + 'k ฿';
-                    return val + ' ฿';
-                  }
-                }
-              }
-            }
-          }
+                  font: { family: "DM Sans", size: 11 },
+                  callback: function (val) {
+                    if (val >= 1000) return val / 1000 + "k ฿";
+                    return val + " ฿";
+                  },
+                },
+              },
+            },
+          },
         });
       }
 
       function switchDailyRange(days) {
         currentDailyDays = days;
-        const b14 = document.getElementById('btn-daily-14');
-        const b30 = document.getElementById('btn-daily-30');
-        if (b14) b14.classList.toggle('active', days === 14);
-        if (b30) b30.classList.toggle('active', days === 30);
+        const b14 = document.getElementById("btn-daily-14");
+        const b30 = document.getElementById("btn-daily-30");
+        if (b14) b14.classList.toggle("active", days === 14);
+        if (b30) b30.classList.toggle("active", days === 30);
         loadSalesCharts();
       }
 
       function switchMonthlyMetric(metric) {
         currentMonthlyMetric = metric;
-        const bRev = document.getElementById('btn-monthly-revenue');
-        const bPro = document.getElementById('btn-monthly-profit');
-        if (bRev) bRev.classList.toggle('active', metric === 'revenue');
-        if (bPro) bPro.classList.toggle('active', metric === 'profit');
+        const bRev = document.getElementById("btn-monthly-revenue");
+        const bPro = document.getElementById("btn-monthly-profit");
+        if (bRev) bRev.classList.toggle("active", metric === "revenue");
+        if (bPro) bPro.classList.toggle("active", metric === "profit");
         if (chartRawData.monthly) {
           renderMonthlySalesChart(chartRawData.monthly);
         }

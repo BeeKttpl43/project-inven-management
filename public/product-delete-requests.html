@@ -4,25 +4,29 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Stationery Depot | คำขอลบสินค้า</title>
-    <link
-      rel="icon"
-      type="image/png"
-      href="/logo.png"
-    />
+    <link rel="icon" type="image/png" href="/logo.png" />
     <link
       href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css"
       rel="stylesheet"
     />
     <link rel="stylesheet" href="/styles.css" />
+    <script src="/nav-menu.js" defer></script>
     <script src="/dialog.js"></script>
   </head>
-  <body style="visibility:hidden" class="bg-light">
+  <body style="visibility: hidden" class="bg-light">
     <nav class="navbar navbar-dark mb-4">
       <div class="container">
-        <a href="/index.html" class="navbar-brand text-decoration-none d-flex align-items-center gap-2">
+        <a
+          href="/index.html"
+          class="navbar-brand text-decoration-none d-flex align-items-center gap-2"
+        >
           <img src="/logo.png" class="navbar-logo-img" alt="ALLin Shop" />
           <span class="shop-name-text">ALLin shop</span>
-          <span style="color: #e2e8f0; font-size: 0.85em; font-weight: 500;" class="ms-1">| Product Delete Requests</span>
+          <span
+            style="color: #e2e8f0; font-size: 0.85em; font-weight: 500"
+            class="ms-1"
+            >| Product Delete Requests</span
+          >
         </a>
         <div class="navbar-account text-white d-flex align-items-center gap-2">
           <span>User: <strong id="user-display">loading...</strong></span>
@@ -84,15 +88,15 @@
       async function checkAuth() {
         const response = await fetch("/api/me", { cache: "no-store" });
         const data = await response.json();
-        if (!data.loggedIn) return (window.location.replace("/login.html"));
+        if (!data.loggedIn) return window.location.replace("/login.html");
         if (!data.permissions?.can_manage_inventory)
-          return (window.location.replace("/pos.html"));
+          return window.location.replace("/pos.html");
         document.body.style.visibility = "visible";
-        fetch('/api/settings', { cache: 'no-store' })
+        fetch("/api/settings", { cache: "no-store" })
           .then((r) => r.json())
           .then((s) => {
             if (s.shop_name) {
-              const b = document.querySelector('.shop-name-text');
+              const b = document.querySelector(".shop-name-text");
               if (b) b.textContent = s.shop_name;
               document.title = `${s.shop_name} | คำขอลบสินค้า`;
             }
@@ -207,7 +211,10 @@
           result.message || "ดำเนินการไม่สำเร็จ",
           response.ok ? "success" : "danger",
         );
-        if (response.ok) loadRequests();
+        if (response.ok) {
+          loadRequests();
+          await window.refreshSidebarIndicators?.();
+        }
       }
 
       function showStatus(message, type) {

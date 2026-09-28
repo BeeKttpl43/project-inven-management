@@ -4158,6 +4158,8 @@ app.get(
         sale: {
           sale_id: result.rows[0].sale_id,
           total_amount: result.rows[0].total_amount,
+          gross_total_amount: result.rows[0].gross_total_amount,
+          returned_amount: result.rows[0].returned_amount,
           status: result.rows[0].status,
           created_at: result.rows[0].created_at,
           seller_username: result.rows[0].seller_username,

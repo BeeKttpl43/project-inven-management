@@ -2,26 +2,31 @@
 <html lang="th">
   <head>
     <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Stationery Depot | Point of Sale</title>
-    <link
-      rel="icon"
-      type="image/png"
-      href="/logo.png"
-    />
+    <link rel="icon" type="image/png" href="/logo.png" />
     <link
       href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css"
       rel="stylesheet"
     />
     <link rel="stylesheet" href="/styles.css" />
+    <script src="/nav-menu.js" defer></script>
     <script src="/formatters.js"></script>
   </head>
-  <body style="visibility:hidden" class="bg-light">
+  <body style="visibility: hidden" class="bg-light">
     <nav class="navbar navbar-dark mb-4">
       <div class="container">
-        <a href="/index.html" class="navbar-brand text-decoration-none d-flex align-items-center gap-2">
+        <a
+          href="/index.html"
+          class="navbar-brand text-decoration-none d-flex align-items-center gap-2"
+        >
           <img src="/logo.png" class="navbar-logo-img" alt="ALLin Shop" />
           <span class="shop-name-text">ALLin shop</span>
-          <span style="color: #e2e8f0; font-size: 0.85em; font-weight: 500;" class="ms-1">| Point of Sale</span>
+          <span
+            style="color: #e2e8f0; font-size: 0.85em; font-weight: 500"
+            class="ms-1"
+            >| Point of Sale</span
+          >
         </a>
         <div class="navbar-actions text-white">
           <a href="/users.html" id="btn-users" class="nav-link-btn"
@@ -53,7 +58,9 @@
             ></a
           >
         </div>
-        <div class="navbar-account text-white d-flex align-items-center flex-wrap gap-2">
+        <div
+          class="navbar-account text-white d-flex align-items-center flex-wrap gap-2"
+        >
           <span>User: <strong id="user-display">loading...</strong></span>
           <button onclick="logout()" class="btn btn-outline-light btn-sm">
             Sign out
@@ -63,6 +70,15 @@
     </nav>
 
     <div class="container">
+      <section class="hero-strip pos-page-hero mb-4">
+        <div>
+          <div class="text-uppercase small opacity-75 mb-2">Point of Sale</div>
+          <h1 class="h2 mb-1">ขายหน้าร้าน</h1>
+          <p class="mb-0 opacity-75">
+            เลือกสินค้า จัดรายการ และชำระเงินได้จากที่เดียว
+          </p>
+        </div>
+      </section>
       <div
         id="return-notification-panel"
         class="alert alert-warning return-notification-panel d-none mb-4"
@@ -121,17 +137,19 @@
               </div>
             </div>
             <div class="card-body p-0">
-              <table class="table align-middle mb-0">
-                <thead class="table-light">
-                  <tr>
-                    <th>สินค้า</th>
-                    <th width="100">จำนวน</th>
-                    <th>รวม</th>
-                    <th></th>
-                  </tr>
-                </thead>
-                <tbody id="cart-list"></tbody>
-              </table>
+              <div class="table-responsive">
+                <table class="table align-middle mb-0">
+                  <thead class="table-light">
+                    <tr>
+                      <th>สินค้า</th>
+                      <th width="100">จำนวน</th>
+                      <th>รวม</th>
+                      <th></th>
+                    </tr>
+                  </thead>
+                  <tbody id="cart-list"></tbody>
+                </table>
+              </div>
             </div>
             <div class="card-footer bg-white p-3">
               <div class="d-flex justify-content-between h4 mb-3">
@@ -386,7 +404,13 @@
       let canRequestReturn = false;
       let cancellingSaleId = null;
       let returningSaleId = null;
-      let shopSettings = { shop_name: 'Stationery Depot', tax_id: '', address: '', phone: '' };
+      let receiptScrollPosition = 0;
+      let shopSettings = {
+        shop_name: "Stationery Depot",
+        tax_id: "",
+        address: "",
+        phone: "",
+      };
 
       const productSearch = document.getElementById("pos-product-search");
       const categoryFilter = document.getElementById("pos-category-filter");
@@ -399,7 +423,7 @@
           if (!data.loggedIn) {
             window.location.replace("/login.html");
           } else {
-            document.body.style.visibility = 'visible';
+            document.body.style.visibility = "visible";
             fetch("/api/settings", { cache: "no-store" })
               .then((res) => res.json())
               .then((s) => {
@@ -460,8 +484,6 @@
                 "none";
             }
             loadPOSProducts();
-            loadReturnNotifications();
-            window.setInterval(loadReturnNotifications, 30000);
             if (canViewSales) {
               loadSales();
               loadSalesSummary();
@@ -777,11 +799,18 @@
                   <small>${item.sku} · คืนได้สูงสุด ${item.available_quantity} ชิ้น</small>
                 </div>
                 <input type="number" class="form-control form-control-sm return-qty-input" min="0" max="${item.available_quantity}" value="0" style="width: 80px;" />
-              </div>`
+              </div>`,
           )
           .join("");
         document.getElementById("return-sale-reason").value = "";
-        document.getElementById("return-sale-modal").hidden = false;
+        const modal = document.getElementById("return-sale-modal");
+        const itemList = document.getElementById("return-sale-items");
+        const firstQuantity = itemList.querySelector(".return-qty-input");
+        itemList.scrollTop = 0;
+        modal.hidden = false;
+        window.requestAnimationFrame(() => {
+          firstQuantity?.focus({ preventScroll: true });
+        });
       }
 
       function closeReturnSale() {
@@ -801,10 +830,15 @@
           }
         });
         if (!items.length) {
-          showToast("กรุณาระบุจำนวนสินค้าที่ต้องการคืนอย่างน้อย 1 รายการ", "error");
+          showToast(
+            "กรุณาระบุจำนวนสินค้าที่ต้องการคืนอย่างน้อย 1 รายการ",
+            "error",
+          );
           return;
         }
-        const reason = document.getElementById("return-sale-reason").value.trim();
+        const reason = document
+          .getElementById("return-sale-reason")
+          .value.trim();
         const button = document.getElementById("confirm-return-sale");
         button.disabled = true;
         button.textContent = canManageInventory
@@ -842,32 +876,214 @@
       async function prepareReceipt(id) {
         // Fetch shop settings and sale data in parallel
         const [settingsRes, response] = await Promise.all([
-          fetch('/api/settings', { cache: 'no-store' }),
+          fetch("/api/settings", { cache: "no-store" }),
           fetch(`/api/sales/${id}`),
         ]);
         if (settingsRes.ok) shopSettings = await settingsRes.json();
         const result = await response.json();
         if (!response.ok) return appDialog.alert(result.message);
         const receipt = document.getElementById("receipt-preview");
-        const shopAddr = shopSettings.address ? `<small style="display:block;color:#667085;font-size:10px;margin-top:2px">${shopSettings.address}</small>` : '';
-        const shopContact = [shopSettings.phone, shopSettings.tax_id ? `Tax ID: ${shopSettings.tax_id}` : ''].filter(Boolean).join(' | ');
-        const shopContactLine = shopContact ? `<small style="display:block;color:#667085;font-size:10px;margin-top:1px">${shopContact}</small>` : '';
-        receipt.innerHTML = `
-          <div class="receipt-paper">
-            <div class="receipt-brand"><div class="receipt-mark">✦</div><div><h4>${shopSettings.shop_name}</h4>${shopAddr}${shopContactLine}</div></div>
-            <div class="receipt-title">ใบเสร็จรับเงิน</div>
-            <div class="receipt-meta"><div><span>เลขที่บิล</span><strong>#${result.sale.sale_id}</strong></div><div><span>วันที่</span><strong>${new Date(result.sale.created_at).toLocaleString("th-TH")}</strong></div><div><span>ผู้ขาย</span><strong>${result.sale.seller_username || "ไม่ระบุ"}</strong></div></div>
-            <div class="receipt-heading"><span>รายการสินค้า</span><span>จำนวนเงิน</span></div>
-            ${result.items.map((item) => `<div class="receipt-line"><div><strong>${item.product_name}</strong><small>${item.sku} · ${item.quantity} x ${formatMoney(item.unit_price)}</small></div><strong>${formatMoney(item.subtotal)}</strong></div>`).join("")}
-            <div class="receipt-total"><span>ยอดสุทธิ</span><strong>${formatMoney(result.sale.total_amount)}</strong></div>
-            <div class="receipt-footer"><strong>ชำระเงินเรียบร้อย</strong><span>ขอบคุณที่ใช้บริการ</span><small>กรุณาเก็บใบเสร็จนี้ไว้เป็นหลักฐาน</small></div>
-          </div>
-          <div class="text-end mt-3"><button class="btn btn-primary" onclick="printReceipt()">พิมพ์ใบเสร็จ</button><button class="btn btn-light border ms-2" onclick="this.closest('#receipt-preview').classList.add('d-none')">ปิด</button></div>`;
+        const logoUrl = new URL("/logo.png", window.location.href).href;
+        const returnedAmount = Number(result.sale.returned_amount || 0);
+        const grossAmount = Number(
+          result.sale.gross_total_amount ??
+            Number(result.sale.total_amount || 0) + returnedAmount,
+        );
+        const netAmount = Number(result.sale.total_amount || 0);
+        const statusLabels = {
+          completed: "ชำระแล้ว",
+          partially_returned: "คืนบางส่วน",
+          returned: "คืนครบแล้ว",
+          cancelled: "ยกเลิกบิล",
+        };
+        const saleStatus = result.sale.status || "completed";
+        const shopContact = [
+          shopSettings.phone,
+          shopSettings.tax_id ? `Tax ID: ${shopSettings.tax_id}` : "",
+        ]
+          .filter(Boolean)
+          .join(" | ");
+        const textElement = (tagName, className, value) => {
+          const element = document.createElement(tagName);
+          if (className) element.className = className;
+          element.textContent = String(value ?? "");
+          return element;
+        };
+
+        const dialogContent = document.createElement("div");
+        dialogContent.className = "receipt-dialog-content";
+        const paper = document.createElement("div");
+        paper.className = "receipt-paper";
+
+        const documentHeading = document.createElement("div");
+        documentHeading.className = "receipt-document-heading";
+        const statusClass =
+          saleStatus === "partially_returned" || saleStatus === "returned"
+            ? "receipt-paid receipt-status-returned"
+            : saleStatus === "cancelled"
+              ? "receipt-paid receipt-status-cancelled"
+              : "receipt-paid";
+        documentHeading.append(
+          textElement("span", "", "ใบเสร็จรับเงิน"),
+          textElement(
+            "span",
+            statusClass,
+            statusLabels[saleStatus] || "ชำระแล้ว",
+          ),
+        );
+
+        const brand = document.createElement("div");
+        brand.className = "receipt-brand";
+        const logo = document.createElement("img");
+        logo.className = "receipt-logo";
+        logo.src = logoUrl;
+        logo.alt = shopSettings.shop_name || "โลโก้ร้านค้า";
+        const brandCopy = document.createElement("div");
+        brandCopy.className = "receipt-brand-copy";
+        brandCopy.append(
+          textElement("h4", "", shopSettings.shop_name || "ALLin shop"),
+        );
+        if (shopSettings.address) {
+          brandCopy.append(
+            textElement("small", "receipt-shop-line", shopSettings.address),
+          );
+        }
+        if (shopContact) {
+          brandCopy.append(
+            textElement("small", "receipt-shop-line", shopContact),
+          );
+        }
+        brand.append(logo, brandCopy);
+
+        const receiptMeta = document.createElement("div");
+        receiptMeta.className = "receipt-meta";
+        const metaValues = [
+          ["เลขที่บิล", `#${result.sale.sale_id}`],
+          ["วันที่", new Date(result.sale.created_at).toLocaleString("th-TH")],
+          ["ผู้ขาย", result.sale.seller_username || "ไม่ระบุ"],
+        ];
+        metaValues.forEach(([label, value]) => {
+          const item = document.createElement("div");
+          item.className = "receipt-meta-item";
+          item.append(
+            textElement("span", "", label),
+            textElement("strong", "", value),
+          );
+          receiptMeta.append(item);
+        });
+
+        const itemHeading = document.createElement("div");
+        itemHeading.className = "receipt-heading";
+        itemHeading.append(
+          textElement("span", "", "รายการสินค้า"),
+          textElement("span", "", "จำนวนเงิน"),
+        );
+
+        const itemRows = result.items.map((item) => {
+          const row = document.createElement("div");
+          row.className = "receipt-line";
+          const description = document.createElement("div");
+          description.append(
+            textElement("strong", "", item.product_name),
+            textElement(
+              "small",
+              "",
+              `${item.sku} · ${item.quantity} x ${formatMoney(item.unit_price)}`,
+            ),
+          );
+          row.append(
+            description,
+            textElement("strong", "", formatMoney(item.subtotal)),
+          );
+          return row;
+        });
+
+        let returnedAdjustment = null;
+        if (returnedAmount > 0) {
+          returnedAdjustment = document.createElement("div");
+          returnedAdjustment.className = "receipt-total-breakdown";
+          const grossRow = document.createElement("div");
+          grossRow.className = "receipt-adjustment";
+          grossRow.append(
+            textElement("span", "", "ยอดรวมก่อนคืน"),
+            textElement("strong", "", formatMoney(grossAmount)),
+          );
+          const refundRow = document.createElement("div");
+          refundRow.className = "receipt-adjustment receipt-refund";
+          refundRow.append(
+            textElement("span", "", "คืนสินค้า"),
+            textElement("strong", "", `- ${formatMoney(returnedAmount)}`),
+          );
+          returnedAdjustment.append(grossRow, refundRow);
+        }
+
+        const total = document.createElement("div");
+        total.className = "receipt-total";
+        total.append(
+          textElement("span", "", "ยอดสุทธิ"),
+          textElement("strong", "", formatMoney(netAmount)),
+        );
+        const footer = document.createElement("div");
+        footer.className = "receipt-footer";
+        footer.append(
+          textElement("strong", "", "ขอบคุณที่ใช้บริการ"),
+          textElement("span", "", "กรุณาเก็บใบเสร็จนี้ไว้เป็นหลักฐาน"),
+        );
+        paper.append(
+          documentHeading,
+          brand,
+          receiptMeta,
+          itemHeading,
+          ...itemRows,
+          ...(returnedAdjustment ? [returnedAdjustment] : []),
+          total,
+          footer,
+        );
+
+        const actions = document.createElement("div");
+        actions.className = "receipt-actions";
+        const printButton = document.createElement("button");
+        printButton.className = "btn btn-primary";
+        printButton.type = "button";
+        printButton.textContent = "พิมพ์ใบเสร็จ";
+        printButton.addEventListener("click", printReceipt);
+        const closeButton = document.createElement("button");
+        closeButton.className = "btn btn-light border";
+        closeButton.type = "button";
+        closeButton.textContent = "ปิด";
+        closeButton.addEventListener("click", closeReceiptPreview);
+        actions.append(printButton, closeButton);
+        dialogContent.append(paper, actions);
+        receipt.replaceChildren(dialogContent);
         receipt.classList.remove("d-none");
-        receipt.scrollIntoView({ behavior: "smooth", block: "center" });
+        receipt.classList.add("pos-receipt-overlay");
+        receipt.scrollTop = 0;
+        receiptScrollPosition = window.scrollY;
+        document.body.style.setProperty(
+          "--pos-receipt-scroll-top",
+          `-${receiptScrollPosition}px`,
+        );
+        document.body.classList.add("pos-receipt-open");
+        receipt.setAttribute("role", "dialog");
+        receipt.setAttribute("aria-modal", "true");
+        receipt.setAttribute("aria-label", "ใบเสร็จรับเงิน");
+        receipt.setAttribute("tabindex", "-1");
+        receipt.focus({ preventScroll: true });
       }
 
-      function printReceipt() {
+      function closeReceiptPreview() {
+        const receipt = document.getElementById("receipt-preview");
+        receipt.classList.add("d-none");
+        receipt.classList.remove("pos-receipt-overlay");
+        document.body.classList.remove("pos-receipt-open");
+        document.body.style.removeProperty("--pos-receipt-scroll-top");
+        window.scrollTo({ top: receiptScrollPosition, behavior: "instant" });
+        document.getElementById("pos-product-search")?.focus({
+          preventScroll: true,
+        });
+      }
+
+      async function printReceipt() {
         const paper = document.querySelector("#receipt-preview .receipt-paper");
         if (!paper) return;
         const printWindow = window.open("", "receipt", "width=420,height=700");
@@ -875,10 +1091,55 @@
           return appDialog.alert(
             "เบราว์เซอร์บล็อกหน้าพิมพ์ กรุณาอนุญาต pop-up แล้วลองใหม่",
           );
+        const printStyles = `
+          * { box-sizing: border-box; }
+          @page { size: 80mm auto; margin: 0; }
+          body { color: #1d3039; font-family: "Plus Jakarta Sans", "Noto Sans Thai", Arial, sans-serif; margin: 0 auto; padding: 6mm 5mm; width: 80mm; }
+          .receipt-paper { background: #fff; border-top: 4px solid #087f8c; padding: 5mm 0; }
+          .receipt-document-heading { align-items: center; border-bottom: 1px solid #dce7e8; color: #183943; display: flex; font-size: 14px; font-weight: 800; justify-content: space-between; padding: 0 0 4mm; }
+          .receipt-paid { background: #e8f5ef; border-radius: 999px; color: #26714f; font-size: 9px; padding: 1.5mm 3mm; }
+          .receipt-brand { align-items: center; display: flex; gap: 3mm; padding: 5mm 0; }
+          .receipt-logo { background: #087f8c; border-radius: 50%; flex: 0 0 14mm; height: 14mm; object-fit: contain; padding: 1.5mm; width: 14mm; }
+          .receipt-brand-copy { min-width: 0; }
+          .receipt-brand h4 { color: #172f38; font-size: 16px; margin: 0 0 1mm; }
+          .receipt-shop-line { color: #677982; display: block; font-size: 8px; line-height: 1.45; overflow-wrap: anywhere; }
+          .receipt-meta { background: #f3f7f7; border-radius: 2mm; display: grid; gap: 3mm; grid-template-columns: 1fr 1.35fr 1fr; margin: 0 0 5mm; padding: 3mm; }
+          .receipt-meta-item span,.receipt-meta-item strong { display: block; }
+          .receipt-meta-item span { color: #71828a; font-size: 8px; margin-bottom: 1mm; }
+          .receipt-meta-item strong { color: #20343c; font-size: 9px; overflow-wrap: anywhere; }
+          .receipt-heading { border-bottom: 1px solid #afc3c6; color: #6a7e85; display: flex; font-size: 8px; justify-content: space-between; padding: 0 0 2mm; }
+          .receipt-line { align-items: flex-start; border-bottom: 1px solid #e8eeee; display: flex; font-size: 10px; gap: 3mm; justify-content: space-between; padding: 3mm 0; }
+          .receipt-line > div { min-width: 0; }
+          .receipt-line small { color: #71828a; display: block; font-size: 8px; margin-top: 1mm; }
+          .receipt-line > strong { white-space: nowrap; }
+          .receipt-total { align-items: center; background: #eaf5f4; border-left: 3px solid #087f8c; border-radius: 1.5mm; color: #183943; display: flex; font-size: 12px; font-weight: 700; justify-content: space-between; margin-top: 5mm; padding: 3mm; }
+          .receipt-total strong { font-size: 15px; }
+          .receipt-total-breakdown { border-top: 1px solid #dce7e8; display: grid; gap: 2mm; margin-top: 4mm; padding-top: 3mm; }
+          .receipt-adjustment { color: #5e7077; display: flex; font-size: 9px; justify-content: space-between; }
+          .receipt-refund strong { color: #a64e43; }
+          .receipt-status-returned { background: #fff4df; color: #8a5b13; }
+          .receipt-status-cancelled { background: #fff0ed; color: #a74437; }
+          .receipt-footer { border-top: 1px dashed #c8d5d7; margin-top: 5mm; padding-top: 4mm; text-align: center; }
+          .receipt-footer > * { display: block; }
+          .receipt-footer strong { color: #31535b; font-size: 10px; }
+          .receipt-footer span { color: #7a8a90; font-size: 8px; margin-top: 1mm; }
+          @media print { body { print-color-adjust: exact; -webkit-print-color-adjust: exact; } }
+        `;
         printWindow.document.write(
-          `<!doctype html><html lang="th"><head><meta charset="utf-8"><title>ใบเสร็จ #${paper.querySelector(".receipt-meta strong").textContent}</title><style>body{font-family:Arial,sans-serif;width:80mm;margin:0 auto;padding:12px;color:#18212f}.receipt-brand{align-items:center;display:flex;gap:10px;justify-content:center}.receipt-mark{align-items:center;background:#087f8c;border-radius:50%;color:#fff;display:flex;font-size:20px;height:34px;justify-content:center;width:34px}.receipt-brand h4{font-size:18px;margin:0}.receipt-brand small{color:#667085;letter-spacing:1px}.receipt-title{border-bottom:2px solid #087f8c;border-top:2px solid #087f8c;font-size:16px;font-weight:bold;margin:16px 0;padding:8px 0;text-align:center}.receipt-meta>div,.receipt-heading,.receipt-line,.receipt-total{display:flex;justify-content:space-between;gap:12px}.receipt-meta{font-size:11px}.receipt-meta span,.receipt-meta strong{display:block}.receipt-meta span{color:#667085}.receipt-heading{border-bottom:1px solid #d9dee7;color:#667085;font-size:10px;margin-top:16px;padding-bottom:5px}.receipt-line{border-bottom:1px dotted #d9dee7;margin:10px 0;padding-bottom:8px}.receipt-line small{color:#667085;display:block;font-size:10px;margin-top:3px}.receipt-total{border-top:2px solid #18212f;font-size:17px;margin-top:14px;padding-top:10px}.receipt-footer{border-top:1px dashed #aeb7c4;margin-top:18px;padding-top:12px;text-align:center}.receipt-footer>*{display:block}.receipt-footer span{font-size:12px;margin-top:5px}.receipt-footer small{color:#667085;font-size:10px;margin-top:4px}</style></head><body>${paper.innerHTML}</body></html>`,
+          `<!doctype html><html lang="th"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>ใบเสร็จ #${paper.querySelector(".receipt-meta strong").textContent}</title><style>${printStyles}</style></head><body>${paper.outerHTML}</body></html>`,
         );
         printWindow.document.close();
+        const printLogo = printWindow.document.querySelector(".receipt-logo");
+        if (printLogo && !printLogo.complete) {
+          await new Promise((resolve) => {
+            printLogo.addEventListener("load", resolve, { once: true });
+            printLogo.addEventListener("error", resolve, { once: true });
+          });
+        }
+        if (printLogo?.naturalWidth && printLogo.decode) {
+          await printLogo.decode().catch(() => {});
+        }
+        if (printWindow.closed) return;
         printWindow.focus();
         printWindow.print();
       }
@@ -1010,6 +1271,16 @@
         if (event.key === "Escape") closeSaleModal();
         if (event.key === "Escape") closeCancelSale();
         if (event.key === "Escape") closeReturnSale();
+        if (event.key === "Escape") closeReceiptPreview();
+      });
+
+      document.querySelectorAll(".receive-modal").forEach((modal) => {
+        document.body.append(modal);
+      });
+      const receiptPreview = document.getElementById("receipt-preview");
+      document.body.append(receiptPreview);
+      receiptPreview.addEventListener("click", (event) => {
+        if (event.target === receiptPreview) closeReceiptPreview();
       });
 
       renderCart();
