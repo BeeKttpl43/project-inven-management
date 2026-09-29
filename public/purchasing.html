@@ -6,7 +6,7 @@
     <title>Stationery Depot | Purchasing</title>
     <link rel="icon" type="image/png" href="/logo.png" />
     <link
-      href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css"
+      href="/vendor/bootstrap-5.3.0.min.css"
       rel="stylesheet"
     />
     <link rel="stylesheet" href="/styles.css" />
@@ -293,50 +293,6 @@
         </div>
       </section>
 
-      <div
-        id="supplier-history-panel"
-        class="receive-modal"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="supplier-history-title"
-        hidden
-      >
-        <div
-          class="receive-modal-backdrop"
-          onclick="closeSupplierHistory()"
-        ></div>
-        <section class="receive-modal-card supplier-history-modal-card">
-          <button
-            class="receive-modal-close"
-            type="button"
-            aria-label="ปิดประวัติ Supplier"
-            onclick="closeSupplierHistory()"
-          >
-            ×
-          </button>
-          <div class="receive-modal-kicker">SUPPLIER HISTORY</div>
-          <h2 id="supplier-history-title">ประวัติการสั่งซื้อ</h2>
-          <p class="receive-modal-copy">
-            ดูรายการสั่งซื้อทั้งหมดของ Supplier รายนี้
-          </p>
-          <div class="table-responsive">
-            <table class="table align-middle mb-0 supplier-history-table">
-              <thead class="table-light">
-                <tr>
-                  <th>วันที่</th>
-                  <th>สินค้า</th>
-                  <th>จำนวน</th>
-                  <th>ราคาต่อหน่วย</th>
-                  <th>เอกสาร</th>
-                  <th>สถานะ</th>
-                </tr>
-              </thead>
-              <tbody id="supplier-history-list"></tbody>
-            </table>
-          </div>
-        </section>
-      </div>
-
       <section class="card border-0 shadow-sm mt-4">
         <div
           class="card-header bg-white d-flex justify-content-between align-items-center py-3"
@@ -370,6 +326,51 @@
         </div>
       </section>
     </main>
+
+    <div
+      id="supplier-history-panel"
+      class="receive-modal supplier-history-panel"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="supplier-history-title"
+      hidden
+    >
+      <div
+        class="receive-modal-backdrop"
+        onclick="closeSupplierHistory()"
+      ></div>
+      <section class="receive-modal-card supplier-history-modal-card">
+        <button
+          class="receive-modal-close"
+          type="button"
+          aria-label="ปิดประวัติ Supplier"
+          onclick="closeSupplierHistory()"
+        >
+          ×
+        </button>
+        <div class="receive-modal-kicker">SUPPLIER HISTORY</div>
+        <h2 id="supplier-history-title">ประวัติการสั่งซื้อ</h2>
+        <p class="receive-modal-copy">
+          ดูรายการสั่งซื้อทั้งหมดของ Supplier รายนี้
+        </p>
+        <div class="table-responsive supplier-history-scroll">
+          <table class="table align-middle mb-0 supplier-history-table">
+            <thead class="table-light">
+              <tr>
+                <th>วันที่</th>
+                <th>สินค้า</th>
+                <th>จำนวน</th>
+                <th>ราคาต่อหน่วย</th>
+                <th>เอกสาร</th>
+                <th>คำสั่งซื้อ</th>
+                <th>สถานะ</th>
+              </tr>
+            </thead>
+            <tbody id="supplier-history-list"></tbody>
+          </table>
+        </div>
+      </section>
+    </div>
 
     <script>
       let products = [];
@@ -657,12 +658,14 @@
                     <td>${order.quantity} ชิ้น</td>
                     <td><strong class="text-primary">${formatMoney(order.unit_cost)}</strong></td>
                     <td>${order.document_no || "-"}</td>
+                    <td><a class="btn btn-sm btn-outline-primary" href="/receiving.html?po_id=${encodeURIComponent(order.po_id)}">ดูคำสั่งซื้อ #${order.po_id}</a></td>
                     <td><span class="badge ${order.status === "received" ? "text-bg-success" : "text-bg-warning"}">${order.status === "received" ? "รับเข้าแล้ว" : "รอตรวจรับ"}</span></td>
                   </tr>
                 `,
                 )
                 .join("")
-            : '<tr class="inventory-empty-state"><td colspan="6"><strong>ไม่พบประวัติการสั่งซื้อ</strong><small>ยังไม่มีคำสั่งซื้อของ Supplier รายนี้</small></td></tr>';
+            : '<tr class="inventory-empty-state"><td colspan="7"><strong>ไม่พบประวัติการสั่งซื้อ</strong><small>ยังไม่มีคำสั่งซื้อของ Supplier รายนี้</small></td></tr>';
+        document.querySelector(".supplier-history-scroll").scrollTop = 0;
       }
       function closeSupplierHistory() {
         document.getElementById("supplier-history-panel").hidden = true;

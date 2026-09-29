@@ -92,6 +92,7 @@
     "/receiving.html": { group: "คลังสินค้า", title: "Receiving" },
     "/sales.html": { group: "รายงาน", title: "Sales Reports" },
     "/users.html": { group: "จัดการ", title: "Staff Management" },
+    "/disabled-users.html": { group: "จัดการ", title: "Disabled Users" },
     "/return-requests.html": { group: "จัดการ", title: "Return Requests" },
     "/product-delete-requests.html": {
       group: "จัดการ",
@@ -466,6 +467,7 @@
       notificationMenu.classList.toggle("is-open", isOpen);
       notificationTrigger.setAttribute("aria-expanded", String(isOpen));
       notificationPanel.hidden = !isOpen;
+      topbar.classList.toggle("has-open-notifications", isOpen);
     };
 
     const setMobileOpen = (isOpen) => {

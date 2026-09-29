@@ -6,7 +6,7 @@
     <title>Stationery Depot | Disabled Users</title>
     <link rel="icon" type="image/png" href="/logo.png" />
     <link
-      href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css"
+      href="/vendor/bootstrap-5.3.0.min.css"
       rel="stylesheet"
     />
     <link rel="stylesheet" href="/styles.css" />
@@ -72,14 +72,22 @@
               >0 บัญชี</span
             >
           </div>
-          <input
-            id="disabled-user-search"
-            class="form-control form-control-sm user-search"
-            type="search"
-            placeholder="ค้นหาชื่อผู้ใช้หรือเลข ID"
-            autocomplete="off"
-            aria-label="ค้นหาชื่อผู้ใช้หรือเลข ID"
-          />
+          <div class="disabled-users-toolbar-actions">
+            <input
+              id="disabled-user-search"
+              class="form-control form-control-sm user-search"
+              type="search"
+              placeholder="ค้นหาชื่อผู้ใช้หรือเลข ID"
+              autocomplete="off"
+              aria-label="ค้นหาชื่อผู้ใช้หรือเลข ID"
+            />
+            <a
+              class="btn btn-sm disabled-users-back-button text-nowrap"
+              href="/users.html"
+            >
+              กลับหน้าจัดการผู้ใช้
+            </a>
+          </div>
         </div>
         <div id="disabled-user-error" class="alert alert-danger d-none"></div>
         <div class="table-responsive">
@@ -99,8 +107,60 @@
       </section>
     </main>
 
+    <div
+      id="activate-confirm-modal"
+      class="receive-modal"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="activate-confirm-title"
+      aria-describedby="activate-confirm-copy"
+      hidden
+    >
+      <div class="receive-modal-backdrop" onclick="closeActivateModal()"></div>
+      <section class="receive-modal-card delete-confirm-card">
+        <button
+          class="receive-modal-close"
+          type="button"
+          aria-label="ปิดหน้าต่าง"
+          onclick="closeActivateModal()"
+        >
+          ×
+        </button>
+        <div class="receive-modal-icon activate-confirm-icon">✓</div>
+        <div class="receive-modal-kicker activate-confirm-kicker">
+          USER ACCESS
+        </div>
+        <h2 id="activate-confirm-title">ยืนยันเปิดใช้งานบัญชี</h2>
+        <p id="activate-confirm-copy" class="receive-modal-copy">
+          ผู้ใช้จะสามารถเข้าสู่ระบบและใช้งานตามสิทธิ์ของบัญชีได้อีกครั้ง
+        </p>
+        <div class="delete-confirm-summary activate-confirm-summary">
+          <span>บัญชีที่จะเปิดใช้งาน</span>
+          <strong id="activate-confirm-name"></strong>
+        </div>
+        <div class="receive-modal-actions">
+          <button
+            class="btn btn-light border"
+            type="button"
+            onclick="closeActivateModal()"
+          >
+            ยกเลิก
+          </button>
+          <button
+            id="confirm-activate-button"
+            class="btn btn-success"
+            type="button"
+            onclick="confirmActivateUser()"
+          >
+            เปิดใช้งานบัญชี
+          </button>
+        </div>
+      </section>
+    </div>
+
     <script>
       let disabledUsers = [];
+      let pendingActivationId = null;
 
       async function checkAuth() {
         try {
@@ -189,7 +249,7 @@
           activateButton.className = "btn btn-outline-success btn-sm";
           activateButton.textContent = "เปิดใช้งาน";
           activateButton.addEventListener("click", () =>
-            activateUser(user.user_id, activateButton),
+            openActivateModal(user.user_id),
           );
           actionCell.append(activateButton);
           row.append(actionCell);
@@ -197,7 +257,26 @@
         });
       }
 
-      async function activateUser(userId, button) {
+      function openActivateModal(userId) {
+        const user = disabledUsers.find((item) => item.user_id === userId);
+        if (!user) return;
+        pendingActivationId = userId;
+        document.getElementById("activate-confirm-name").textContent =
+          `ผู้ใช้: ${user.username}`;
+        document.getElementById("activate-confirm-modal").hidden = false;
+        document.getElementById("confirm-activate-button").focus();
+      }
+
+      function closeActivateModal() {
+        document.getElementById("activate-confirm-modal").hidden = true;
+        document.getElementById("confirm-activate-button").disabled = false;
+        pendingActivationId = null;
+      }
+
+      async function confirmActivateUser() {
+        if (pendingActivationId === null) return;
+        const userId = pendingActivationId;
+        const button = document.getElementById("confirm-activate-button");
         button.disabled = true;
         try {
           const response = await fetch(`/api/users/${userId}/status`, {
@@ -208,6 +287,7 @@
           const result = await response.json();
           if (!response.ok)
             throw new Error(result.message || "เปิดใช้งานไม่สำเร็จ");
+          closeActivateModal();
           disabledUsers = disabledUsers.filter(
             (user) => user.user_id !== userId,
           );
@@ -228,6 +308,10 @@
       document
         .getElementById("disabled-user-search")
         .addEventListener("input", renderDisabledUsers);
+      document.addEventListener("keydown", (event) => {
+        if (event.key === "Escape" && pendingActivationId !== null)
+          closeActivateModal();
+      });
       checkAuth();
     </script>
   </body>

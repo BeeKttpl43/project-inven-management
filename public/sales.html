@@ -6,13 +6,13 @@
     <title>Stationery Depot | Sales Analytics</title>
     <link rel="icon" type="image/png" href="/logo.png" />
     <link
-      href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css"
+      href="/vendor/bootstrap-5.3.0.min.css"
       rel="stylesheet"
     />
     <link rel="stylesheet" href="/styles.css" />
     <script src="/nav-menu.js" defer></script>
     <script src="/formatters.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+    <script src="/vendor/chart.umd.min.js"></script>
   </head>
   <body style="visibility: hidden" class="bg-light">
     <nav class="navbar navbar-dark mb-4">
@@ -234,6 +234,7 @@
         month: "ยอดขายรายเดือน",
         year: "ยอดขายรายปี",
       };
+      const reportDateLocale = "th-TH-u-ca-gregory";
       function getLocalDateValue(date) {
         const year = date.getFullYear();
         const month = String(date.getMonth() + 1).padStart(2, "0");
@@ -260,30 +261,30 @@
           label.textContent = "เลือกเดือน";
         } else {
           input.type = "number";
-          input.min = "2443";
-          input.max = String(new Date().getFullYear() + 543);
+          input.min = "1900";
+          input.max = String(new Date().getFullYear());
           input.step = "1";
-          input.value = String(Number(year) + 543);
-          label.textContent = "เลือกปี";
+          input.value = year;
+          label.textContent = "เลือกปี (ค.ศ.)";
         }
       }
 
       function getSelectedPeriodDescription(period, dateValue) {
         const date = new Date(`${dateValue}T00:00:00`);
         if (period === "day") {
-          return `วันที่ ${date.toLocaleDateString("th-TH", {
+          return `วันที่ ${date.toLocaleDateString(reportDateLocale, {
             day: "numeric",
             month: "short",
             year: "numeric",
           })}`;
         }
         if (period === "month") {
-          return `เดือน${date.toLocaleDateString("th-TH", {
+          return `เดือน${date.toLocaleDateString(reportDateLocale, {
             month: "long",
             year: "numeric",
           })}`;
         }
-        return `ปี ${date.toLocaleDateString("th-TH", { year: "numeric" })}`;
+        return `ปี ${date.toLocaleDateString(reportDateLocale, { year: "numeric" })}`;
       }
 
       async function checkAuth() {
@@ -556,7 +557,7 @@
           sales
             .map(
               (sale) =>
-                `<option value="${sale.sale_id}">บิล #${sale.sale_id} · ${new Date(sale.created_at).toLocaleDateString("th-TH")} · ${formatMoney(sale.total_amount)}</option>`,
+                `<option value="${sale.sale_id}">บิล #${sale.sale_id} · ${new Date(sale.created_at).toLocaleDateString(reportDateLocale)} · ${formatMoney(sale.total_amount)}</option>`,
             )
             .join("");
         document.getElementById("bill-picker-status").textContent =
@@ -573,7 +574,7 @@
         const response = await fetch(`/api/sales/${id}`);
         const result = await response.json();
         if (!response.ok) return appDialog.alert(result.message);
-        detail.innerHTML = `<div class="d-flex justify-content-between align-items-center mb-2"><strong>รายละเอียดบิล #${result.sale.sale_id}</strong><span class="text-muted small">${new Date(result.sale.created_at).toLocaleString("th-TH")}</span></div><div class="mb-3">ผู้ขาย: <strong>${result.sale.seller_username || "ไม่ระบุ"}</strong></div><div class="bill-items">${result.items.map((item) => `<div><span>${item.product_name} <small class="text-muted">${item.quantity} x ${formatMoney(item.unit_price)}</small></span><strong>${formatMoney(item.subtotal)}</strong></div>`).join("")}</div><div class="text-end fs-5 mt-3"><strong>รวม ${formatMoney(result.sale.total_amount)}</strong></div>`;
+        detail.innerHTML = `<div class="d-flex justify-content-between align-items-center mb-2"><strong>รายละเอียดบิล #${result.sale.sale_id}</strong><span class="text-muted small">${new Date(result.sale.created_at).toLocaleString(reportDateLocale)}</span></div><div class="mb-3">ผู้ขาย: <strong>${result.sale.seller_username || "ไม่ระบุ"}</strong></div><div class="bill-items">${result.items.map((item) => `<div><span>${item.product_name} <small class="text-muted">${item.quantity} x ${formatMoney(item.unit_price)}</small></span><strong>${formatMoney(item.subtotal)}</strong></div>`).join("")}</div><div class="text-end fs-5 mt-3"><strong>รวม ${formatMoney(result.sale.total_amount)}</strong></div>`;
         detail.classList.remove("d-none");
       }
 
@@ -644,7 +645,7 @@
           ? rows
               .map((row) => {
                 const label = new Date(row.period).toLocaleDateString(
-                  "th-TH",
+                  reportDateLocale,
                   period === "day"
                     ? { day: "numeric", month: "short", year: "numeric" }
                     : period === "month"
@@ -696,7 +697,7 @@
         const rows = details.map((item) => {
           const soldAt = new Date(item.created_at);
           return [
-            soldAt.toLocaleDateString("th-TH"),
+            soldAt.toLocaleDateString(reportDateLocale),
             soldAt.toLocaleTimeString("th-TH", {
               hour: "2-digit",
               minute: "2-digit",
@@ -743,7 +744,7 @@
         const sales = await response.json();
         if (!response.ok) return appDialog.alert(sales.message);
         const detail = document.getElementById("bill-detail");
-        detail.innerHTML = `<div class="d-flex justify-content-between align-items-center mb-2"><strong>บิลในช่วงเวลาที่เลือก</strong><span class="text-muted small">${sales.length} บิล</span></div><div class="bill-items">${sales.length ? sales.map((sale) => `<div><span><button class="bill-number-link" onclick="loadBillDetail(${sale.sale_id})">บิล #${sale.sale_id}</button> <small class="text-muted">${new Date(sale.created_at).toLocaleString("th-TH")} · ${sale.total_quantity} ชิ้น</small></span><strong>${formatMoney(sale.total_amount)}</strong></div>`).join("") : '<p class="text-muted mb-0">ไม่มีบิลในช่วงเวลานี้</p>'}</div>`;
+        detail.innerHTML = `<div class="d-flex justify-content-between align-items-center mb-2"><strong>บิลในช่วงเวลาที่เลือก</strong><span class="text-muted small">${sales.length} บิล</span></div><div class="bill-items">${sales.length ? sales.map((sale) => `<div><span><button class="bill-number-link" onclick="loadBillDetail(${sale.sale_id})">บิล #${sale.sale_id}</button> <small class="text-muted">${new Date(sale.created_at).toLocaleString(reportDateLocale)} · ${sale.total_quantity} ชิ้น</small></span><strong>${formatMoney(sale.total_amount)}</strong></div>`).join("") : '<p class="text-muted mb-0">ไม่มีบิลในช่วงเวลานี้</p>'}</div>`;
         detail.classList.remove("d-none");
         detail.scrollIntoView({ behavior: "smooth", block: "center" });
       }
@@ -773,7 +774,7 @@
               ? value
               : currentPeriod === "month"
                 ? `${value}-01`
-                : `${Number(value) - 543}-01-01`;
+                : `${Number(value)}-01-01`;
           loadReport();
           loadTopProducts();
           loadSalesCharts();
