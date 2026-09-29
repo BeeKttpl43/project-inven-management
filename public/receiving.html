@@ -5,10 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Stationery Depot | Receiving</title>
     <link rel="icon" type="image/png" href="/logo.png" />
-    <link
-      href="/vendor/bootstrap-5.3.0.min.css"
-      rel="stylesheet"
-    />
+    <link href="/vendor/bootstrap-5.3.0.min.css" rel="stylesheet" />
     <link rel="stylesheet" href="/styles.css" />
     <script src="/nav-menu.js" defer></script>
     <script src="/formatters.js"></script>
@@ -209,7 +206,13 @@
             <span class="input-group-text">ชิ้น</span>
           </div>
           <div class="d-flex justify-content-between align-items-center">
-            <small class="text-muted">มูลค่าการรับเข้าในรอบนี้:</small>
+            <small class="text-muted">สินค้า + ค่าขนส่งเฉลี่ย:</small>
+            <strong id="modal-cost-breakdown" class="text-muted"
+              >0.00 ฿ + 0.00 ฿</strong
+            >
+          </div>
+          <div class="d-flex justify-content-between align-items-center mt-2">
+            <small class="text-muted">ยอดสุทธิรอบนี้:</small>
             <strong id="modal-value" class="text-success fs-5">0.00 ฿</strong>
           </div>
           <div class="form-check mt-3 pt-2 border-top">
@@ -270,8 +273,11 @@
         <div id="slip-printable-area">
           <div class="d-flex align-items-center gap-2 mb-1">
             <span class="brand-dot"></span>
-            <strong class="fs-5 text-dark" style="letter-spacing: -0.02em"
-              >STATIONERY DEPOT</strong
+            <strong
+              class="fs-5 text-dark"
+              style="letter-spacing: -0.02em"
+              id="slip-shop-name"
+              >ALLin Shop</strong
             >
             <span class="ms-auto badge bg-success fs-6 fw-normal px-3 py-2"
               >ใบรับสินค้าเข้าคลัง (RECEIVING SLIP)</span
@@ -343,15 +349,25 @@
                 <th class="text-center" id="slip-col-cancelled">
                   ยกเลิก/ปิดค้าง
                 </th>
-                <th class="text-end">ราคา/หน่วย</th>
+                <th class="text-end">ต้นทุนสินค้า/หน่วย</th>
                 <th class="text-end">รวมมูลค่ารับเข้า</th>
               </tr>
             </thead>
             <tbody id="slip-items-body"></tbody>
             <tfoot id="slip-tfoot">
               <tr>
-                <td colspan="6" class="text-end fw-bold">
-                  มูลค่ารวมการรับเข้าสต็อก:
+                <td id="slip-shipping-label" colspan="5" class="text-end">
+                  ค่าขนส่งเฉลี่ยตามจำนวนที่รับ:
+                </td>
+                <td class="text-end" id="slip-shipping-amount">0.00 ฿</td>
+              </tr>
+              <tr>
+                <td id="slip-total-label" colspan="5" class="text-end fw-bold">
+                  ยอดสุทธิ:
+                  <small
+                    id="slip-total-breakdown"
+                    class="d-block text-muted fw-normal"
+                  ></small>
                 </td>
                 <td
                   class="text-end fw-bold text-success fs-6"
@@ -412,18 +428,21 @@
         document.body.style.visibility = "visible";
         document.getElementById("user-display").textContent =
           `${data.user.username} (${data.user.role})`;
-        fetch("/api/settings", { cache: "no-store" })
-          .then((r) => r.json())
-          .then((s) => {
-            if (s.shop_name) {
-              const b =
-                document.querySelector(".shop-name-text") ||
-                document.querySelector(".navbar-brand span:nth-child(2)");
-              if (b) b.textContent = s.shop_name;
-              document.title = `${s.shop_name} | Receiving`;
-            }
-          })
-          .catch(() => {});
+        try {
+          const settingsResponse = await fetch("/api/settings", {
+            cache: "no-store",
+          });
+          const settings = settingsResponse.ok
+            ? await settingsResponse.json()
+            : {};
+          if (settings.shop_name) {
+            const brand = document.querySelector(".shop-name-text");
+            if (brand) brand.textContent = settings.shop_name;
+            document.getElementById("slip-shop-name").textContent =
+              settings.shop_name;
+            document.title = `${settings.shop_name} | Receiving`;
+          }
+        } catch {}
         if (!data.permissions?.can_manage_inventory) {
           document.getElementById("inventory-nav-link").style.display = "none";
         }
@@ -472,7 +491,10 @@
             ? order.quantity_remaining
             : ordered - recTotal,
         );
-        const value = remaining * Number(order.unit_cost);
+        const unitCost = Number(order.unit_cost || 0);
+        const shippingPerUnit = Number(order.shipping_per_unit || 0);
+        const landedUnitCost = unitCost + shippingPerUnit;
+        const value = remaining * landedUnitCost;
 
         // For received rows: detect partial receipt (closed remaining)
         const isPartialClosed = received && recTotal > 0 && recTotal < ordered;
@@ -518,9 +540,7 @@
           qtyDetail = `<strong>${remaining} ชิ้น</strong><small class="d-block text-muted">สั่ง ${ordered} · รับแล้ว ${recTotal}</small>`;
         }
 
-        const displayValue = received
-          ? recTotal * Number(order.unit_cost)
-          : value;
+        const displayValue = received ? recTotal * landedUnitCost : value;
 
         return `<tr data-po-id="${order.po_id}">
           <td><strong>#${order.po_id}</strong><div class="mt-1">${statusBadge}</div></td>
@@ -529,7 +549,7 @@
           <td><strong>${order.supplier_name || "ไม่ระบุ"}</strong><small class="d-block text-muted">${order.supplier_contact || ""}</small></td>
           <td><strong>${order.product_name}</strong><small class="d-block text-muted">${order.sku}</small></td>
           <td>${qtyDetail}</td>
-          <td>${money(displayValue)}</td>
+          <td>${money(displayValue)}${shippingPerUnit > 0 ? `<small class="d-block text-muted">รวมค่าขนส่งเฉลี่ย ${money((received ? recTotal : remaining) * shippingPerUnit)}</small>` : ""}</td>
           <td>${order.document_no || "-"}</td>
           <td>${action}</td>
         </tr>`;
@@ -585,7 +605,11 @@
               order.quantity_remaining !== undefined
                 ? Number(order.quantity_remaining)
                 : Number(order.quantity);
-            return sum + rem * Number(order.unit_cost);
+            return (
+              sum +
+              rem *
+                (Number(order.unit_cost) + Number(order.shipping_per_unit || 0))
+            );
           }, 0),
         );
       }
@@ -636,8 +660,11 @@
         const qtyInput = document.getElementById("receive-quantity-input");
         const qty = Number(qtyInput.value || 0);
         const unitCost = Number(selectedOrder.unit_cost || 0);
+        const shippingPerUnit = Number(selectedOrder.shipping_per_unit || 0);
+        document.getElementById("modal-cost-breakdown").textContent =
+          `${money(qty * unitCost)} + ${money(qty * shippingPerUnit)}`;
         document.getElementById("modal-value").textContent = money(
-          qty * unitCost,
+          qty * (unitCost + shippingPerUnit),
         );
       }
 
@@ -705,6 +732,7 @@
           closeReceiveModal();
           showToast(result.message || "รับสินค้าเข้าสต็อกสำเร็จ", "success");
           await loadReceiving();
+          await window.refreshSidebarIndicators?.();
         } catch (error) {
           showToast("เชื่อมต่อระบบไม่สำเร็จ กรุณาลองใหม่อีกครั้ง", "error");
         } finally {
@@ -767,7 +795,9 @@
         const received = Number(order.quantity_received ?? ordered);
         const cancelled = Math.max(0, ordered - received);
         const unitCost = Number(order.unit_cost || 0);
-        const totalAmount = received * unitCost;
+        const shippingPerUnit = Number(order.shipping_per_unit || 0);
+        const shippingReceived = received * shippingPerUnit;
+        const totalAmount = received * unitCost + shippingReceived;
         const isPartial = cancelled > 0 && order.status === "received";
 
         // Header fields
@@ -819,7 +849,10 @@
         // Update tfoot colspan
         document
           .getElementById("slip-tfoot")
-          .querySelector("td:first-child").colSpan = isPartial ? 6 : 5;
+          .querySelector("#slip-total-label").colSpan = isPartial ? 6 : 5;
+        document.getElementById("slip-shipping-label").colSpan = isPartial
+          ? 6
+          : 5;
 
         // Table rows
         const cancelledCell = isPartial
@@ -834,14 +867,14 @@
             <td class="text-center fw-bold text-success">${received} ชิ้น</td>
             ${cancelledCell}
             <td class="text-end">${money(unitCost)}</td>
-            <td class="text-end fw-bold">${money(totalAmount)}</td>
+            <td class="text-end fw-bold">${money(received * unitCost)}</td>
           </tr>
           ${
             isPartial
               ? `
           <tr style="background:#fef2f2">
             <td colspan="${isPartial ? 7 : 6}" class="small py-2" style="color:#991b1b">
-              ยกเลิกค้างรับ ${cancelled} ชิ้น · มูลค่าที่ไม่ได้รับเข้าสต็อก: ${money(cancelled * unitCost)}
+              ยกเลิกค้างรับ ${cancelled} ชิ้น · มูลค่าที่ไม่ได้รับเข้าสต็อก (รวมค่าขนส่งเฉลี่ย): ${money(cancelled * (unitCost + shippingPerUnit))}
               <span class="ms-2 badge" style="background:#dc2626">ปิดยอดค้างรับแล้ว</span>
             </td>
           </tr>`
@@ -851,6 +884,10 @@
 
         document.getElementById("slip-total-amount").textContent =
           money(totalAmount);
+        document.getElementById("slip-total-breakdown").textContent =
+          `สินค้า ${money(received * unitCost)} + ขนส่ง ${money(shippingReceived)}`;
+        document.getElementById("slip-shipping-amount").textContent =
+          money(shippingReceived);
 
         // Notes
         const notesContainer = document.getElementById("slip-notes-container");

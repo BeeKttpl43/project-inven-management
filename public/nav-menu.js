@@ -22,6 +22,7 @@
       label: "Inventory",
       group: "stock",
       permission: "can_manage_inventory",
+      badge: "reorder-alert-badge",
     },
     {
       key: "stocktake",
@@ -724,6 +725,16 @@
       }
       if (permissions.can_manage_inventory) {
         jobs.push(
+          readCount(
+            "/api/products",
+            (products) =>
+              products.filter(
+                (product) =>
+                  product.is_active !== false &&
+                  Number(product.current_stock || 0) <=
+                    Number(product.reorder_point ?? 10),
+              ).length,
+          ).then((count) => setBadgeCount("reorder-alert-badge", count)),
           readCount(
             "/api/sale-return-requests",
             (requests) => requests.length,

@@ -261,9 +261,11 @@ CREATE TABLE public.purchase_orders (
     supplier_contact character varying(160),
     document_no character varying(80),
     notes text,
+    shipping_cost numeric(12,2) DEFAULT 0 NOT NULL,
     received_at timestamp with time zone,
     received_by integer,
-    CONSTRAINT purchase_orders_status_check CHECK (((status)::text = ANY ((ARRAY['pending'::character varying, 'partially_received'::character varying, 'received'::character varying, 'cancelled'::character varying])::text[])))
+    CONSTRAINT purchase_orders_status_check CHECK (((status)::text = ANY ((ARRAY['pending'::character varying, 'partially_received'::character varying, 'received'::character varying, 'cancelled'::character varying])::text[]))),
+    CONSTRAINT purchase_orders_shipping_cost_check CHECK (shipping_cost >= (0)::numeric)
 );
 
 

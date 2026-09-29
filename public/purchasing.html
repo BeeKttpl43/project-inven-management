@@ -5,10 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Stationery Depot | Purchasing</title>
     <link rel="icon" type="image/png" href="/logo.png" />
-    <link
-      href="/vendor/bootstrap-5.3.0.min.css"
-      rel="stylesheet"
-    />
+    <link href="/vendor/bootstrap-5.3.0.min.css" rel="stylesheet" />
     <link rel="stylesheet" href="/styles.css" />
     <script src="/nav-menu.js" defer></script>
     <script src="/formatters.js"></script>
@@ -157,6 +154,34 @@
                     class="form-control"
                     required
                   />
+                </div>
+                <div class="col-md-5">
+                  <label class="form-label" for="shipping_cost"
+                    >ค่าขนส่ง (บาท)</label
+                  >
+                  <input
+                    id="shipping_cost"
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    value="0"
+                    class="form-control"
+                  />
+                </div>
+                <div class="col-12">
+                  <div
+                    class="purchase-estimate"
+                    role="status"
+                    aria-live="polite"
+                  >
+                    <span>
+                      ยอดสั่งซื้อโดยประมาณ
+                      <small>จำนวน × ต้นทุนต่อหน่วย + ค่าขนส่ง</small>
+                    </span>
+                    <strong id="purchase-estimate-value"
+                      >กรอกจำนวนและต้นทุน</strong
+                    >
+                  </div>
                 </div>
                 <div class="col-md-7">
                   <label class="form-label">ช่องทางติดต่อซัพพลายเออร์</label>
@@ -317,6 +342,8 @@
                 <th>สินค้า</th>
                 <th>จำนวน</th>
                 <th>ต้นทุนรอบนี้ / หน่วย</th>
+                <th>ค่าขนส่ง</th>
+                <th>ยอดรวมประมาณการ</th>
                 <th>เอกสาร</th>
                 <th></th>
               </tr>
@@ -361,6 +388,8 @@
                 <th>สินค้า</th>
                 <th>จำนวน</th>
                 <th>ราคาต่อหน่วย</th>
+                <th>ค่าขนส่ง</th>
+                <th>ยอดรวม</th>
                 <th>เอกสาร</th>
                 <th>คำสั่งซื้อ</th>
                 <th>สถานะ</th>
@@ -377,6 +406,39 @@
       let categories = [];
       let purchaseHistory = [];
       let suppliers = [];
+      function updatePurchaseEstimate() {
+        const unitCostInput = document.getElementById("unit_cost");
+        const unitCost = Number(unitCostInput.value);
+        const quantityInput = document.getElementById("purchase-quantity");
+        const quantity = Number(quantityInput.value);
+        const shippingCost = Number(
+          document.getElementById("shipping_cost").value || 0,
+        );
+        const estimate = document.getElementById("purchase-estimate-value");
+
+        if (
+          !unitCostInput.value ||
+          !quantityInput.value ||
+          !Number.isInteger(quantity) ||
+          quantity <= 0 ||
+          !Number.isFinite(unitCost) ||
+          unitCost < 0 ||
+          !Number.isFinite(shippingCost) ||
+          shippingCost < 0
+        ) {
+          estimate.textContent = "กรอกจำนวนและต้นทุน";
+          return;
+        }
+
+        estimate.textContent = formatMoney(unitCost * quantity + shippingCost);
+      }
+
+      ["unit_cost", "purchase-quantity", "shipping_cost"].forEach((id) => {
+        document
+          .getElementById(id)
+          .addEventListener("input", updatePurchaseEstimate);
+      });
+
       async function checkAuth() {
         const response = await fetch("/api/me");
         const data = await response.json();
@@ -473,6 +535,7 @@
               if (supplierInput && !supplierInput.value.trim()) {
                 supplierInput.focus();
               }
+              updatePurchaseEstimate();
               window.scrollTo({ top: 120, behavior: "smooth" });
             }
           });
@@ -495,6 +558,7 @@
           const option = select.selectedOptions[0];
           document.getElementById("unit_cost").value =
             option?.dataset.cost || "";
+          updatePurchaseEstimate();
         };
         renderReorderQueue();
         const requestedProduct = new URLSearchParams(
@@ -528,6 +592,7 @@
             product_id: document.getElementById("purchase-product").value,
             quantity: document.getElementById("purchase-quantity").value,
             unit_cost: document.getElementById("unit_cost").value,
+            shipping_cost: document.getElementById("shipping_cost").value,
             notes: document.getElementById("purchase-notes").value,
           };
           const response = await fetch("/api/purchase-orders", {
@@ -546,6 +611,7 @@
           );
           if (response.ok) {
             event.target.reset();
+            updatePurchaseEstimate();
             loadOrders();
             Promise.all([loadSuppliers(), loadSupplierHistory()]);
             loadProducts();
@@ -595,10 +661,10 @@
           ? orders
               .map(
                 (o) =>
-                  `<tr><td>#${o.po_id}</td><td><small>${new Date(o.order_date).toLocaleString("th-TH", { dateStyle: "short", timeStyle: "short" })}</small></td><td><strong>${o.supplier_name || "ไม่ระบุ"}</strong><small class="d-block text-muted">${o.supplier_contact || ""}</small></td><td><strong>${o.product_name}</strong><small class="d-block text-muted">${o.sku}</small></td><td>${o.quantity} ชิ้น</td><td>${formatMoney(o.unit_cost)}</td><td>${o.document_no || "-"}</td><td><a class="btn btn-sm btn-outline-success" href="/receiving.html">ตรวจรับ</a></td></tr>`,
+                  `<tr><td>#${o.po_id}</td><td><small>${new Date(o.order_date).toLocaleString("th-TH", { dateStyle: "short", timeStyle: "short" })}</small></td><td><strong>${o.supplier_name || "ไม่ระบุ"}</strong><small class="d-block text-muted">${o.supplier_contact || ""}</small></td><td><strong>${o.product_name}</strong><small class="d-block text-muted">${o.sku}</small></td><td>${o.quantity} ชิ้น</td><td>${formatMoney(o.unit_cost)}</td><td>${formatMoney(Number(o.shipping_cost || 0))}</td><td><strong>${formatMoney(Number(o.quantity) * Number(o.unit_cost) + Number(o.shipping_cost || 0))}</strong></td><td>${o.document_no || "-"}</td><td><a class="btn btn-sm btn-outline-success" href="/receiving.html">ตรวจรับ</a></td></tr>`,
               )
               .join("")
-          : '<tr class="inventory-empty-state"><td colspan="8"><strong>ไม่มีรายการรอรับเข้า</strong><small>คำสั่งซื้อที่สร้างใหม่จะแสดงที่นี่จนกว่าจะตรวจรับ</small></td></tr>';
+          : '<tr class="inventory-empty-state"><td colspan="10"><strong>ไม่มีรายการรอรับเข้า</strong><small>คำสั่งซื้อที่สร้างใหม่จะแสดงที่นี่จนกว่าจะตรวจรับ</small></td></tr>';
       }
       async function loadSuppliers() {
         const response = await fetch("/api/suppliers", { cache: "no-store" });
@@ -657,6 +723,8 @@
                     <td><strong>${order.product_name}</strong><small class="d-block text-muted">${order.sku}</small></td>
                     <td>${order.quantity} ชิ้น</td>
                     <td><strong class="text-primary">${formatMoney(order.unit_cost)}</strong></td>
+                    <td>${formatMoney(Number(order.shipping_cost || 0))}</td>
+                    <td><strong>${formatMoney(Number(order.quantity) * Number(order.unit_cost) + Number(order.shipping_cost || 0))}</strong></td>
                     <td>${order.document_no || "-"}</td>
                     <td><a class="btn btn-sm btn-outline-primary" href="/receiving.html?po_id=${encodeURIComponent(order.po_id)}">ดูคำสั่งซื้อ #${order.po_id}</a></td>
                     <td><span class="badge ${order.status === "received" ? "text-bg-success" : "text-bg-warning"}">${order.status === "received" ? "รับเข้าแล้ว" : "รอตรวจรับ"}</span></td>
@@ -664,7 +732,7 @@
                 `,
                 )
                 .join("")
-            : '<tr class="inventory-empty-state"><td colspan="7"><strong>ไม่พบประวัติการสั่งซื้อ</strong><small>ยังไม่มีคำสั่งซื้อของ Supplier รายนี้</small></td></tr>';
+            : '<tr class="inventory-empty-state"><td colspan="9"><strong>ไม่พบประวัติการสั่งซื้อ</strong><small>ยังไม่มีคำสั่งซื้อของ Supplier รายนี้</small></td></tr>';
         document.querySelector(".supplier-history-scroll").scrollTop = 0;
       }
       function closeSupplierHistory() {

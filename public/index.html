@@ -5,10 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Stationery Depot | Inventory Management</title>
     <link rel="icon" type="image/png" href="/logo.png" />
-    <link
-      href="/vendor/bootstrap-5.3.0.min.css"
-      rel="stylesheet"
-    />
+    <link href="/vendor/bootstrap-5.3.0.min.css" rel="stylesheet" />
     <link rel="stylesheet" href="/styles.css" />
     <script src="/nav-menu.js" defer></script>
     <script src="/formatters.js"></script>
@@ -147,6 +144,20 @@
             </div>
           </div>
         </div>
+      </section>
+
+      <section
+        id="inventory-value-summary"
+        class="inventory-value-summary d-none"
+        aria-label="มูลค่าสินค้าคงเหลือ"
+      >
+        <div class="inventory-value-copy">
+          <strong>มูลค่าสินค้าคงเหลือโดยประมาณ</strong>
+          <small>คำนวณจากต้นทุนล็อตที่ยังเหลือ ตาม FIFO</small>
+        </div>
+        <strong id="inventory-value-amount" aria-live="polite"
+          >กำลังคำนวณ...</strong
+        >
       </section>
 
       <section
@@ -488,6 +499,7 @@
     <script>
       let globalProducts = [];
       let globalCategories = [];
+      let canViewInventoryValue = false;
 
       fetch("/api/me")
         .then((res) => res.json())
@@ -510,6 +522,15 @@
               return;
             }
             document.body.style.visibility = "visible";
+            canViewInventoryValue = Boolean(
+              data.permissions?.can_manage_inventory,
+            );
+            if (canViewInventoryValue) {
+              document
+                .getElementById("inventory-value-summary")
+                .classList.remove("d-none");
+              loadInventoryValue();
+            }
             if (!data.permissions?.can_manage_users) {
               document.getElementById("btn-users").style.display = "none";
             }
@@ -761,6 +782,22 @@
           });
       }
 
+      function loadInventoryValue() {
+        const amount = document.getElementById("inventory-value-amount");
+        amount.textContent = "กำลังคำนวณ...";
+        return fetch("/api/inventory/value", { cache: "no-store" })
+          .then((response) => {
+            if (!response.ok) throw new Error("โหลดมูลค่าสต็อกไม่สำเร็จ");
+            return response.json();
+          })
+          .then((data) => {
+            amount.textContent = formatMoney(data.current_inventory_value);
+          })
+          .catch(() => {
+            amount.textContent = "โหลดข้อมูลไม่สำเร็จ";
+          });
+      }
+
       async function refreshDashboard() {
         const button = document.getElementById("refresh-dashboard-button");
         if (button.disabled) return;
@@ -768,12 +805,14 @@
         button.classList.add("is-refreshing");
         button.innerHTML = '<span aria-hidden="true">↻</span> กำลังรีเฟรช...';
         try {
-          await Promise.all([
+          const refreshTasks = [
             loadProducts(),
             loadCategories(),
             loadPendingReceivingBadge(),
             loadReturnRequestBadge(),
-          ]);
+          ];
+          if (canViewInventoryValue) refreshTasks.push(loadInventoryValue());
+          await Promise.all(refreshTasks);
           button.innerHTML = '<span aria-hidden="true">✓</span> อัปเดตแล้ว';
         } catch (error) {
           button.innerHTML =
@@ -1154,19 +1193,30 @@
           `ระบุจำนวนที่ต้องการสั่งสำหรับ "${name}":`,
           "50",
         );
-        if (qty && parseInt(qty) > 0) {
-          const response = await fetch(`/api/products/${id}/order`, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ quantity: parseInt(qty) }),
-          });
-          const data = await response.json();
-          await appDialog.alert(
-            data.message,
-            response.ok ? "สั่งสินค้าแล้ว" : "ไม่สามารถสั่งสินค้าได้",
-          );
-          if (response.ok) loadProducts();
+        if (!qty || parseInt(qty) <= 0) return;
+        const shippingCost = await appDialog.prompt(
+          "ระบุค่าขนส่งสำหรับคำสั่งซื้อนี้ (บาท):",
+          "0",
+        );
+        if (shippingCost === null) return;
+        const parsedShippingCost = Number(shippingCost || 0);
+        if (!Number.isFinite(parsedShippingCost) || parsedShippingCost < 0) {
+          return appDialog.alert("ค่าขนส่งต้องเป็นตัวเลขตั้งแต่ 0 บาทขึ้นไป");
         }
+        const response = await fetch(`/api/products/${id}/order`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            quantity: parseInt(qty),
+            shipping_cost: parsedShippingCost,
+          }),
+        });
+        const data = await response.json();
+        await appDialog.alert(
+          data.message,
+          response.ok ? "สั่งสินค้าแล้ว" : "ไม่สามารถสั่งสินค้าได้",
+        );
+        if (response.ok) loadProducts();
       }
 
       async function deleteProduct(id) {

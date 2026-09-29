@@ -76,7 +76,10 @@ async function login(baseUrl, username) {
   const response = await fetch(`${baseUrl}/api/login`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ username, password: "purchasing-pos-integration-test" }),
+    body: JSON.stringify({
+      username,
+      password: "purchasing-pos-integration-test",
+    }),
   });
   const payload = await response.json();
   assert.equal(response.status, 200, payload.message);
@@ -89,8 +92,7 @@ test(
   "purchasing, receiving FIFO lots, POS checkout with multi-lot deduction, and bill cancellation",
   {
     skip:
-      !testDatabase &&
-      "Set INTEGRATION_TEST_DB to an isolated *_test database",
+      !testDatabase && "Set INTEGRATION_TEST_DB to an isolated *_test database",
   },
   async (t) => {
     assert.match(
@@ -209,6 +211,7 @@ test(
               product_id: prod1,
               quantity: 10,
               unit_cost: 20,
+              shipping_cost: 12,
               supplier_name: `Supplier Alpha ${suffix}`,
               document_no: `INV-${prefix}-001`,
             },
@@ -216,6 +219,7 @@ test(
           assert.equal(poRes.status, 201, poRes.body.message);
           poId1 = poRes.body.order.po_id;
           assert.ok(poId1);
+          assert.equal(Number(poRes.body.order.shipping_cost), 12);
 
           // Verify stock is still 0
           const stockBefore = (
@@ -255,7 +259,7 @@ test(
             )
           ).rows[0];
           assert.equal(Number(productRow.current_stock), 10);
-          assert.equal(Number(productRow.cost_price), 20);
+          assert.equal(Number(productRow.cost_price), 21.2);
 
           // Inventory lot check
           const lots = (
@@ -266,6 +270,25 @@ test(
           ).rows;
           assert.equal(lots.length, 1);
           assert.equal(Number(lots[0].quantity_remaining), 10);
+          assert.equal(Number(lots[0].unit_cost), 21.2);
+
+          const inventoryValue = await managerApi("/api/inventory/value");
+          assert.equal(inventoryValue.status, 200);
+          assert.equal(
+            Number(inventoryValue.body.current_inventory_value),
+            212,
+          );
+          const deniedInventoryValue = await cashierApi("/api/inventory/value");
+          assert.equal(deniedInventoryValue.status, 403);
+
+          const financialOverview = await managerApi(
+            "/api/reports/financial-overview",
+          );
+          assert.equal(financialOverview.status, 200);
+          assert.equal(
+            Number(financialOverview.body.total_purchasing_cost),
+            212,
+          );
 
           // Cannot receive already received PO
           const dupReceive = await managerApi(
@@ -319,26 +342,38 @@ test(
           const poId3 = po3Res.body.order.po_id;
 
           // Receive partially: 4 units
-          const partialRes = await managerApi(`/api/purchase-orders/${poId3}/receive`, {
-            method: "POST",
-            body: { receive_quantity: 4 },
-          });
+          const partialRes = await managerApi(
+            `/api/purchase-orders/${poId3}/receive`,
+            {
+              method: "POST",
+              body: { receive_quantity: 4 },
+            },
+          );
           assert.equal(partialRes.status, 200);
           assert.equal(partialRes.body.status, "partially_received");
 
           const po3Status = (
-            await pool.query("SELECT status FROM purchase_orders WHERE po_id = $1", [poId3])
+            await pool.query(
+              "SELECT status FROM purchase_orders WHERE po_id = $1",
+              [poId3],
+            )
           ).rows[0].status;
           assert.equal(po3Status, "partially_received");
 
           // Cancel remaining
-          const cancelRemRes = await managerApi(`/api/purchase-orders/${poId3}/cancel-remaining`, {
-            method: "POST",
-          });
+          const cancelRemRes = await managerApi(
+            `/api/purchase-orders/${poId3}/cancel-remaining`,
+            {
+              method: "POST",
+            },
+          );
           assert.equal(cancelRemRes.status, 200);
 
           const po3FinalStatus = (
-            await pool.query("SELECT status FROM purchase_orders WHERE po_id = $1", [poId3])
+            await pool.query(
+              "SELECT status FROM purchase_orders WHERE po_id = $1",
+              [poId3],
+            )
           ).rows[0].status;
           assert.equal(po3FinalStatus, "received");
         },
@@ -403,7 +438,7 @@ test(
           ).rows;
           assert.equal(allocations.length, 2);
           assert.equal(Number(allocations[0].quantity), 10);
-          assert.equal(Number(allocations[0].unit_cost), 20);
+          assert.equal(Number(allocations[0].unit_cost), 21.2);
           assert.equal(Number(allocations[1].quantity), 8);
           assert.equal(Number(allocations[1].unit_cost), 25);
         },
@@ -427,10 +462,9 @@ test(
 
           // Sale status becomes cancelled
           const saleRow = (
-            await pool.query(
-              "SELECT status FROM sales WHERE sale_id = $1",
-              [saleId1],
-            )
+            await pool.query("SELECT status FROM sales WHERE sale_id = $1", [
+              saleId1,
+            ])
           ).rows[0];
           assert.equal(saleRow.status, "cancelled");
 
@@ -510,14 +544,24 @@ test(
         );
         const saleIds = sales.rows.map((row) => Number(row.sale_id));
 
-        if (userIds.length || productIds.length || poIds.length || saleIds.length) {
+        if (
+          userIds.length ||
+          productIds.length ||
+          poIds.length ||
+          saleIds.length
+        ) {
           await pool.query(
             `DELETE FROM audit_logs
              WHERE user_id = ANY($1::int[])
                 OR entity_id = ANY($2::text[])
                 OR entity_id = ANY($3::text[])
                 OR entity_id = ANY($4::text[])`,
-            [userIds, poIds.map(String), saleIds.map(String), productIds.map(String)],
+            [
+              userIds,
+              poIds.map(String),
+              saleIds.map(String),
+              productIds.map(String),
+            ],
           );
         }
 
@@ -569,10 +613,9 @@ test(
         }
 
         if (userIds.length) {
-          await pool.query(
-            "DELETE FROM users WHERE user_id = ANY($1::int[])",
-            [userIds],
-          );
+          await pool.query("DELETE FROM users WHERE user_id = ANY($1::int[])", [
+            userIds,
+          ]);
         }
 
         await pool.query(

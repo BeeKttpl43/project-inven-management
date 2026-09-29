@@ -3824,6 +3824,41 @@ body.pos-receipt-open {
   box-shadow: 0 18px 34px rgba(12, 36, 46, 0.12);
   animation: hero-in 0.65s ease both;
 }
+.inventory-value-summary {
+  align-items: center;
+  background: #f0f7f4;
+  border-block: 1px solid #d5e6de;
+  border-left: 4px solid #17806b;
+  border-radius: 5px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+  justify-content: space-between;
+  margin: 0 0 16px;
+  padding: 13px 18px;
+}
+.inventory-value-copy strong,
+.inventory-value-copy small {
+  display: block;
+}
+.inventory-value-copy strong {
+  color: #24453d;
+  font-size: 0.9rem;
+}
+.inventory-value-copy small {
+  color: #61736c;
+  font-size: 0.76rem;
+  margin-top: 3px;
+}
+#inventory-value-amount {
+  color: #17644e;
+  font:
+    700 1.4rem "Space Grotesk",
+    sans-serif;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
 .hero-strip h1,
 .report-hero h1 {
   animation: text-reveal 0.65s 0.12s ease both;
@@ -4186,6 +4221,36 @@ body.pos-receipt-open {
 .reorder-list {
   display: grid;
   gap: 14px;
+}
+.purchase-estimate {
+  align-items: center;
+  background: #f0f7f4;
+  border-left: 3px solid #17806b;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  justify-content: space-between;
+  padding: 11px 13px;
+}
+.purchase-estimate span,
+.purchase-estimate small {
+  display: block;
+}
+.purchase-estimate span {
+  color: #24453d;
+  font-size: 0.86rem;
+  font-weight: 700;
+}
+.purchase-estimate small {
+  color: #61736c;
+  font-size: 0.74rem;
+  font-weight: 400;
+  margin-top: 2px;
+}
+.purchase-estimate strong {
+  color: #17644e;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 .reorder-chip.neutral {
   background: #e5e7eb;

@@ -193,6 +193,7 @@ async function ensureSalesSellerColumn() {
     ADD COLUMN IF NOT EXISTS supplier_contact VARCHAR(160),
     ADD COLUMN IF NOT EXISTS document_no VARCHAR(80),
     ADD COLUMN IF NOT EXISTS notes TEXT,
+    ADD COLUMN IF NOT EXISTS shipping_cost NUMERIC(12,2) NOT NULL DEFAULT 0 CHECK (shipping_cost >= 0),
     ADD COLUMN IF NOT EXISTS received_at TIMESTAMPTZ,
     ADD COLUMN IF NOT EXISTS received_by INTEGER REFERENCES users(user_id) ON DELETE SET NULL
   `);
@@ -2623,6 +2624,7 @@ app.post(
     const productId = Number(req.body.product_id);
     const quantity = Number(req.body.quantity);
     const unitCost = Number(req.body.unit_cost);
+    const shippingCost = Number(req.body.shipping_cost ?? 0);
     const supplierName = String(req.body.supplier_name || "").trim();
     const supplierContact = String(req.body.supplier_contact || "").trim();
     const documentNo = String(req.body.document_no || "").trim();
@@ -2635,10 +2637,16 @@ app.post(
         .status(400)
         .json({ message: "จำนวนต้องเป็นจำนวนเต็มที่มากกว่า 0" });
     }
-    if (!Number.isFinite(unitCost) || unitCost < 0 || !supplierName) {
-      return res
-        .status(400)
-        .json({ message: "กรุณาระบุซัพพลายเออร์และต้นทุนให้ถูกต้อง" });
+    if (
+      !Number.isFinite(unitCost) ||
+      unitCost < 0 ||
+      !Number.isFinite(shippingCost) ||
+      shippingCost < 0 ||
+      !supplierName
+    ) {
+      return res.status(400).json({
+        message: "กรุณาระบุซัพพลายเออร์ ต้นทุน และค่าขนส่งให้ถูกต้อง",
+      });
     }
     const client = await pool.connect();
     try {
@@ -2653,15 +2661,16 @@ app.post(
       }
       const order = await client.query(
         `INSERT INTO purchase_orders
-         (created_by, status, supplier_name, supplier_contact, document_no, notes)
-         VALUES ($1, 'pending', $2, $3, $4, $5)
-         RETURNING po_id, status, order_date, supplier_name, document_no`,
+         (created_by, status, supplier_name, supplier_contact, document_no, notes, shipping_cost)
+         VALUES ($1, 'pending', $2, $3, $4, $5, $6)
+         RETURNING po_id, status, order_date, supplier_name, document_no, shipping_cost`,
         [
           req.session.user.id,
           supplierName,
           supplierContact || null,
           documentNo || null,
           notes || null,
+          shippingCost,
         ],
       );
       await client.query(
@@ -2679,6 +2688,7 @@ app.post(
           productName: product.rows[0].product_name,
           quantity,
           unitCost,
+          shippingCost,
         },
       });
       await client.query("COMMIT");
@@ -2702,10 +2712,14 @@ app.post(
   async (req, res) => {
     const { id } = req.params;
     const quantity = Number(req.body.quantity);
+    const shippingCost = Number(req.body.shipping_cost ?? 0);
     if (!Number.isInteger(quantity) || quantity <= 0) {
       return res
         .status(400)
         .json({ message: "จำนวนที่สั่งต้องเป็นจำนวนเต็มที่มากกว่า 0" });
+    }
+    if (!Number.isFinite(shippingCost) || shippingCost < 0) {
+      return res.status(400).json({ message: "ค่าขนส่งต้องไม่ติดลบ" });
     }
     const client = await pool.connect();
     try {
@@ -2719,8 +2733,8 @@ app.post(
         return res.status(404).json({ message: "ไม่พบสินค้า" });
       }
       const order = await client.query(
-        "INSERT INTO purchase_orders (created_by, status) VALUES ($1, 'pending') RETURNING po_id, status, order_date",
-        [req.session.user.id],
+        "INSERT INTO purchase_orders (created_by, status, shipping_cost) VALUES ($1, 'pending', $2) RETURNING po_id, status, order_date, shipping_cost",
+        [req.session.user.id, shippingCost],
       );
       await client.query(
         "INSERT INTO purchase_order_items (po_id, product_id, quantity, unit_cost) VALUES ($1, $2, $3, $4)",
@@ -2766,10 +2780,12 @@ app.get(
       const result = await pool.query(
         `SELECT po.po_id, po.status, po.order_date, po.received_at, po.supplier_name,
             po.supplier_contact, po.document_no, po.notes,
+            po.shipping_cost,
             p.product_id, p.product_name, p.cost_price, p.sku,
             poi.quantity AS quantity_ordered,
             COALESCE(poi.quantity_received, 0) AS quantity_received,
             GREATEST(0, poi.quantity - COALESCE(poi.quantity_received, 0)) AS quantity_remaining,
+            COALESCE(po.shipping_cost / NULLIF((SELECT SUM(poi_total.quantity) FROM purchase_order_items poi_total WHERE poi_total.po_id = po.po_id), 0), 0) AS shipping_per_unit,
             poi.unit_cost, u.username AS created_by_name, u2.username AS received_by_name
        FROM purchase_orders po
        JOIN purchase_order_items poi ON poi.po_id = po.po_id
@@ -2858,7 +2874,9 @@ app.post(
       const order = await client.query(
         `SELECT po.po_id, po.status, po.supplier_name, po.document_no, poi.product_id,
           poi.quantity AS quantity_ordered, COALESCE(poi.quantity_received, 0) AS quantity_received,
-          poi.unit_cost, p.product_name, p.is_deleted
+          poi.unit_cost,
+          COALESCE(po.shipping_cost / NULLIF((SELECT SUM(poi_total.quantity) FROM purchase_order_items poi_total WHERE poi_total.po_id = po.po_id), 0), 0) AS shipping_per_unit,
+          p.product_name, p.is_deleted
        FROM purchase_orders po
        JOIN purchase_order_items poi ON poi.po_id = po.po_id
        JOIN products p ON p.product_id = poi.product_id
@@ -2902,6 +2920,8 @@ app.post(
         const newReceivedTotal =
           Number(item.quantity_received) + receiveQuantity;
         totalReceivedThisSession += receiveQuantity;
+        const landedUnitCost =
+          Number(item.unit_cost) + Number(item.shipping_per_unit || 0);
 
         await client.query(
           "UPDATE purchase_order_items SET quantity_received = $1 WHERE po_id = $2 AND product_id = $3",
@@ -2911,13 +2931,13 @@ app.post(
         await reconcileProductStock(client, item.product_id);
         await client.query(
           "UPDATE products SET current_stock = current_stock + $1, cost_price = $2 WHERE product_id = $3",
-          [receiveQuantity, item.unit_cost, item.product_id],
+          [receiveQuantity, landedUnitCost, item.product_id],
         );
         await client.query(
           `INSERT INTO inventory_lots
            (product_id, purchase_order_id, quantity_received, quantity_remaining, unit_cost)
            VALUES ($1, $2, $3, $3, $4)`,
-          [item.product_id, req.params.id, receiveQuantity, item.unit_cost],
+          [item.product_id, req.params.id, receiveQuantity, landedUnitCost],
         );
 
         const isPartial =
@@ -3970,16 +3990,46 @@ app.get(
 );
 
 app.get(
+  "/api/inventory/value",
+  requireLogin,
+  requireManager,
+  async (req, res) => {
+    try {
+      const result = await pool.query(`
+        SELECT COALESCE(SUM(quantity_remaining * unit_cost), 0)::numeric(12,2) AS current_inventory_value
+        FROM inventory_lots
+        WHERE quantity_remaining > 0
+      `);
+      res.json({
+        current_inventory_value: Number(
+          result.rows[0].current_inventory_value || 0,
+        ),
+      });
+    } catch (err) {
+      console.error(err);
+      res.status(500).json({
+        message: isProduction ? "เกิดข้อผิดพลาดภายในระบบ" : err.message,
+      });
+    }
+  },
+);
+
+app.get(
   "/api/reports/financial-overview",
   requireLogin,
   requireSalesViewer,
   async (req, res) => {
     try {
       const poRes = await pool.query(`
-        SELECT COALESCE(SUM(poi.unit_cost * poi.quantity_received), 0)::numeric(12,2) AS total_purchasing_cost
-        FROM purchase_orders po
-        JOIN purchase_order_items poi ON poi.po_id = po.po_id
-        WHERE po.status IN ('received', 'partially_received')
+        WITH received_costs AS (
+          SELECT poi.unit_cost, poi.quantity_received,
+            COALESCE(po.shipping_cost / NULLIF(SUM(poi.quantity) OVER (PARTITION BY po.po_id), 0), 0) AS shipping_per_unit
+          FROM purchase_orders po
+          JOIN purchase_order_items poi ON poi.po_id = po.po_id
+          WHERE po.status IN ('received', 'partially_received')
+        )
+        SELECT COALESCE(SUM((unit_cost + shipping_per_unit) * quantity_received), 0)::numeric(12,2) AS total_purchasing_cost
+        FROM received_costs
       `);
       const invRes = await pool.query(`
         SELECT COALESCE(SUM(quantity_remaining * unit_cost), 0)::numeric(12,2) AS current_inventory_value
