@@ -65,6 +65,17 @@ const pool = new Pool({
   password: process.env.DB_PASSWORD || undefined,
   port: Number(process.env.DB_PORT || 5432),
 });
+const sidebarEventClients = new Set();
+
+function broadcastSidebarRefresh() {
+  for (const client of sidebarEventClients) {
+    if (client.destroyed || client.writableEnded) {
+      sidebarEventClients.delete(client);
+      continue;
+    }
+    client.write("event: sidebar-refresh\ndata: {}\n\n");
+  }
+}
 
 app.use((req, res, next) => {
   if (
@@ -575,6 +586,51 @@ function requireLogin(req, res, next) {
   }
   return res.status(401).json({ message: "กรุณาเข้าสู่ระบบก่อนใช้งาน" });
 }
+
+const sidebarRefreshPaths = [
+  /^\/api\/products\/[^/]+\/(?:delete-requests|order)$/,
+  /^\/api\/product-delete-requests\/[^/]+\/(?:approve|reject)$/,
+  /^\/api\/stocktake-sessions\/[^/]+\/(?:submit|approve|reject)$/,
+  /^\/api\/products\/[^/]+\/stocktake-requests$/,
+  /^\/api\/stocktake-requests(?:\/[^/]+\/(?:approve|reject))?$/,
+  /^\/api\/sales\/[^/]+\/return-requests$/,
+  /^\/api\/sale-return-requests\/[^/]+\/(?:approve|reject)$/,
+  /^\/api\/purchase-orders$/,
+  /^\/api\/purchase-orders\/[^/]+\/(?:receive|cancel-remaining)$/,
+];
+
+app.use((req, res, next) => {
+  if (
+    req.method === "POST" &&
+    sidebarRefreshPaths.some((route) => route.test(req.path))
+  ) {
+    res.once("finish", () => {
+      if (res.statusCode >= 200 && res.statusCode < 300) {
+        broadcastSidebarRefresh();
+      }
+    });
+  }
+  next();
+});
+
+app.get("/api/sidebar-events", requireLogin, (req, res) => {
+  res.setHeader("Content-Type", "text/event-stream; charset=utf-8");
+  res.setHeader("Cache-Control", "no-cache, no-transform");
+  res.setHeader("Connection", "keep-alive");
+  res.setHeader("X-Accel-Buffering", "no");
+  res.flushHeaders();
+  sidebarEventClients.add(res);
+
+  const heartbeat = setInterval(() => {
+    if (!res.destroyed && !res.writableEnded) res.write(": keepalive\n\n");
+  }, 25000);
+  heartbeat.unref?.();
+
+  res.on("close", () => {
+    clearInterval(heartbeat);
+    sidebarEventClients.delete(res);
+  });
+});
 
 async function requirePos(req, res, next) {
   if (!req.session?.user) {

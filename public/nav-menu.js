@@ -777,6 +777,12 @@
         if (!session?.loggedIn) return;
         activePermissions = session.permissions || {};
         window.refreshSidebarIndicators();
+        if (typeof EventSource !== "undefined") {
+          window.sidebarRefreshEvents = new EventSource("/api/sidebar-events");
+          window.sidebarRefreshEvents.addEventListener("sidebar-refresh", () =>
+            window.refreshSidebarIndicators(),
+          );
+        }
         window.setInterval(
           () => refreshNavigationBadges(session.permissions || {}),
           30000,

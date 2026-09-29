@@ -72,6 +72,26 @@ function makeApi(baseUrl, cookie) {
   };
 }
 
+async function waitForSidebarRefresh(reader) {
+  let timer;
+  const timeout = new Promise((_, reject) => {
+    timer = setTimeout(
+      () => reject(new Error("Sidebar refresh event was not received")),
+      3000,
+    );
+  });
+  try {
+    const result = await Promise.race([reader.read(), timeout]);
+    assert.equal(result.done, false, "sidebar event stream should stay open");
+    assert.match(
+      new TextDecoder().decode(result.value),
+      /event: sidebar-refresh/,
+    );
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 async function login(baseUrl, username) {
   const response = await fetch(`${baseUrl}/api/login`, {
     method: "POST",
@@ -119,6 +139,7 @@ test(
     const fixtureUsers = [];
     const fixtureProducts = [];
     let child;
+    let sidebarEventReader;
     let serverOutput = "";
 
     try {
@@ -197,6 +218,14 @@ test(
 
       const cashierApi = makeApi(baseUrl, cashierCookie);
       const managerApi = makeApi(baseUrl, managerCookie);
+      const sidebarEventResponse = await fetch(
+        `${baseUrl}/api/sidebar-events`,
+        {
+          headers: { Cookie: cashierCookie },
+        },
+      );
+      assert.equal(sidebarEventResponse.status, 200);
+      sidebarEventReader = sidebarEventResponse.body.getReader();
 
       let poId1;
       let poId2;
@@ -220,6 +249,9 @@ test(
           poId1 = poRes.body.order.po_id;
           assert.ok(poId1);
           assert.equal(Number(poRes.body.order.shipping_cost), 12);
+          await waitForSidebarRefresh(sidebarEventReader);
+          await sidebarEventReader.cancel();
+          sidebarEventReader = null;
 
           // Verify stock is still 0
           const stockBefore = (
@@ -519,6 +551,7 @@ test(
       assert.ok(auditActions.includes("checkout.completed"));
       assert.ok(auditActions.includes("sale.cancelled"));
     } finally {
+      if (sidebarEventReader) await sidebarEventReader.cancel().catch(() => {});
       await stopServer(child);
       try {
         const users = await pool.query(
