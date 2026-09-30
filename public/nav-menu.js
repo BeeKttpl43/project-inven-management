@@ -522,7 +522,7 @@
     teamTitle.textContent = "สถานะทีม";
     const teamSubtitle = document.createElement("p");
     teamSubtitle.className = "team-status-subtitle";
-    teamSubtitle.textContent = "สถานะที่แต่ละคนตั้งไว้";
+    teamSubtitle.textContent = "อิง session ที่ใช้งานใน 3 นาทีล่าสุด";
     teamHeadingCopy.append(teamEyebrow, teamTitle, teamSubtitle);
     const teamHeaderActions = document.createElement("div");
     teamHeaderActions.className = "team-status-header-actions";
@@ -560,18 +560,24 @@
       teamDialogFooter,
     );
     teamDialog.append(teamDialogContent);
+    const teamPresenceStatuses = [
+      ...workStatuses,
+      { value: "offline", label: "ออฟไลน์" },
+    ];
     const teamFilterOptions = [
       { value: "all", label: "ทั้งหมด" },
-      ...workStatuses,
+      ...teamPresenceStatuses,
     ];
     let selectedTeamFilter = "all";
     let teamStatusMembers = [];
     let teamRefreshTimer = null;
+    let isRefreshingTeamStatus = false;
+    let hasPendingTeamRefresh = false;
 
     const renderTeamStatus = () => {
       teamFilters.replaceChildren();
       const counts = Object.fromEntries(
-        workStatuses.map((status) => [status.value, 0]),
+        teamPresenceStatuses.map((status) => [status.value, 0]),
       );
       teamStatusMembers.forEach((member) => {
         if (counts[member.work_status] !== undefined) {
@@ -618,12 +624,14 @@
       }
       visibleMembers.forEach((member) => {
         const status =
-          workStatuses.find((item) => item.value === member.work_status) ||
-          workStatuses[0];
+          teamPresenceStatuses.find(
+            (item) => item.value === member.work_status,
+          ) || teamPresenceStatuses[teamPresenceStatuses.length - 1];
         const row = document.createElement("article");
-        row.className = "team-status-member";
+        row.className = `team-status-member${status.value === "offline" ? " is-offline" : ""}`;
         const memberAvatar = document.createElement("span");
         memberAvatar.className = "team-status-member-avatar";
+        memberAvatar.dataset.avatarColor = member.avatar_color || "sage";
         memberAvatar.textContent =
           member.avatar_emoji ||
           String(member.display_name || member.username || "U")
@@ -662,6 +670,11 @@
     };
 
     const refreshTeamStatus = async () => {
+      if (isRefreshingTeamStatus) {
+        hasPendingTeamRefresh = true;
+        return;
+      }
+      isRefreshingTeamStatus = true;
       refreshTeamButton.disabled = true;
       teamUpdated.textContent = "กำลังอัปเดตสถานะ...";
       try {
@@ -676,7 +689,12 @@
       } catch (error) {
         teamUpdated.textContent = error.message;
       } finally {
+        isRefreshingTeamStatus = false;
         refreshTeamButton.disabled = false;
+        if (hasPendingTeamRefresh) {
+          hasPendingTeamRefresh = false;
+          refreshTeamStatus();
+        }
       }
     };
 
@@ -703,39 +721,33 @@
     const avatarControlLabel = document.createElement("span");
     avatarControlLabel.className = "profile-avatar-label";
     avatarControlLabel.textContent = "รูปโปรไฟล์";
-    const randomizeAvatar = document.createElement("button");
-    randomizeAvatar.className = "profile-avatar-randomize";
-    randomizeAvatar.type = "button";
-    randomizeAvatar.setAttribute("aria-label", "สุ่มอีโมจิโปรไฟล์");
-    randomizeAvatar.innerHTML = '<span aria-hidden="true">✦</span> สุ่ม';
-    avatarHeading.append(avatarControlLabel, randomizeAvatar);
-    const emojiGrid = document.createElement("div");
-    emojiGrid.className = "profile-avatar-emoji-grid";
-    emojiGrid.setAttribute("role", "group");
-    emojiGrid.setAttribute("aria-label", "เลือกอีโมจิโปรไฟล์");
+    avatarHeading.append(avatarControlLabel);
+    const avatarColorLabel = document.createElement("span");
+    avatarColorLabel.className = "profile-avatar-color-label";
+    avatarColorLabel.textContent = "สีอวาตาร์";
+    const avatarColorGrid = document.createElement("div");
+    avatarColorGrid.className = "profile-avatar-color-grid";
+    avatarColorGrid.setAttribute("role", "group");
+    avatarColorGrid.setAttribute("aria-label", "เลือกสีอวาตาร์");
+    const avatarColors = [
+      { value: "sage", label: "เขียวหม่น", color: "#dcebe1" },
+      { value: "teal", label: "เขียวอมฟ้า", color: "#d9eceb" },
+      { value: "blue", label: "ฟ้าหม่น", color: "#dfe8f1" },
+      { value: "amber", label: "ทองอ่อน", color: "#f1ead8" },
+      { value: "coral", label: "ปะการัง", color: "#f1e2dc" },
+      { value: "slate", label: "เทาควัน", color: "#e5e9eb" },
+    ];
     const avatarStatus = document.createElement("small");
     avatarStatus.className = "profile-avatar-status";
     avatarStatus.setAttribute("role", "status");
     avatarStatus.setAttribute("aria-live", "polite");
-    const avatarEmojis = [
-      "✨",
-      "🎨",
-      "🚀",
-      "🎮",
-      "📚",
-      "💎",
-      "🎧",
-      "☕",
-      "🌟",
-      "🧋",
-      "🌈",
-      "🪩",
-    ];
     let profileAvatarEmoji = null;
     let hasProfileAvatarImage = false;
+    let profileAvatarColor = "sage";
 
     const renderProfileAvatar = () => {
       const name = username?.textContent.trim() || "U";
+      avatar.dataset.avatarColor = profileAvatarColor;
       avatar.replaceChildren();
       if (hasProfileAvatarImage) {
         const image = document.createElement("img");
@@ -746,11 +758,13 @@
         avatar.textContent =
           profileAvatarEmoji || name.slice(0, 1).toLocaleUpperCase("th-TH");
       }
-      emojiGrid.querySelectorAll(".profile-avatar-emoji").forEach((choice) => {
-        const isSelected = choice.textContent === profileAvatarEmoji;
-        choice.classList.toggle("is-selected", isSelected);
-        choice.setAttribute("aria-pressed", String(isSelected));
-      });
+      avatarColorGrid
+        .querySelectorAll(".profile-avatar-color-swatch")
+        .forEach((choice) => {
+          const isSelected = choice.dataset.color === profileAvatarColor;
+          choice.classList.toggle("is-selected", isSelected);
+          choice.setAttribute("aria-pressed", String(isSelected));
+        });
     };
 
     const setAvatarSaving = (isSaving) => {
@@ -771,20 +785,21 @@
         throw new Error(result.message || "บันทึกรูปโปรไฟล์ไม่สำเร็จ");
       profileAvatarEmoji = result.avatar_emoji || null;
       hasProfileAvatarImage = Boolean(result.has_avatar);
+      profileAvatarColor = result.avatar_color || profileAvatarColor;
       renderProfileAvatar();
       animateAvatar();
       avatarStatus.textContent = "บันทึกแล้ว";
     };
 
-    const saveAvatarEmoji = async (emoji) => {
+    const saveAvatarColor = async (color) => {
       setAvatarSaving(true);
       avatarStatus.textContent = "กำลังบันทึก...";
       try {
         await saveAvatarResponse(
-          await fetch("/api/me/avatar", {
+          await fetch("/api/me/avatar/color", {
             method: "PUT",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ emoji }),
+            body: JSON.stringify({ color }),
           }),
         );
       } catch (error) {
@@ -794,24 +809,19 @@
       }
     };
 
-    avatarEmojis.forEach((emoji) => {
+    avatarColors.forEach((color) => {
       const choice = document.createElement("button");
-      choice.className = "profile-avatar-emoji";
+      choice.className = "profile-avatar-color-swatch";
       choice.type = "button";
-      choice.textContent = emoji;
-      choice.title = `ใช้อีโมจิ ${emoji}`;
-      choice.setAttribute("aria-label", `ใช้อีโมจิ ${emoji}`);
-      choice.addEventListener("click", async () => {
-        await saveAvatarEmoji(emoji);
-      });
-      emojiGrid.append(choice);
-    });
-    randomizeAvatar.addEventListener("click", () => {
-      const choices = avatarEmojis.filter(
-        (emoji) => emoji !== profileAvatarEmoji,
-      );
-      const randomEmoji = choices[Math.floor(Math.random() * choices.length)];
-      saveAvatarEmoji(randomEmoji);
+      choice.dataset.color = color.value;
+      choice.title = color.label;
+      choice.setAttribute("aria-label", `ใช้สี ${color.label}`);
+      const swatch = document.createElement("span");
+      swatch.className = "profile-avatar-color-chip";
+      swatch.style.setProperty("--avatar-swatch-color", color.color);
+      choice.append(swatch);
+      choice.addEventListener("click", () => saveAvatarColor(color.value));
+      avatarColorGrid.append(choice);
     });
 
     const avatarActions = document.createElement("div");
@@ -824,7 +834,7 @@
     const uploadButton = document.createElement("button");
     uploadButton.className = "profile-avatar-action";
     uploadButton.type = "button";
-    uploadButton.textContent = "เลือกรูป";
+    uploadButton.textContent = "อัปโหลดรูป";
     uploadButton.addEventListener("click", () => uploadAvatar.click());
     uploadAvatar.addEventListener("change", async () => {
       const image = uploadAvatar.files?.[0];
@@ -870,7 +880,17 @@
       }
     });
     avatarActions.append(uploadButton, uploadAvatar, resetAvatar);
-    avatarControl.append(avatarHeading, emojiGrid, avatarActions, avatarStatus);
+    const avatarHint = document.createElement("small");
+    avatarHint.className = "profile-avatar-hint";
+    avatarHint.textContent = "PNG, JPEG หรือ WebP · สูงสุด 512 KB";
+    avatarControl.append(
+      avatarHeading,
+      avatarColorLabel,
+      avatarColorGrid,
+      avatarActions,
+      avatarHint,
+      avatarStatus,
+    );
 
     const logoutButton = account.querySelector("button");
     if (logoutButton) logoutButton.classList.add("profile-sign-out");
@@ -1262,8 +1282,20 @@
       .then((session) => {
         applyPermissions(session);
         if (!session?.loggedIn) return;
+        const sendPresenceHeartbeat = () => {
+          fetch("/api/me/presence", {
+            method: "POST",
+            cache: "no-store",
+          }).catch(() => {});
+        };
+        sendPresenceHeartbeat();
+        window.setInterval(sendPresenceHeartbeat, 60000);
+        document.addEventListener("visibilitychange", () => {
+          if (!document.hidden) sendPresenceHeartbeat();
+        });
         profileAvatarEmoji = session.user?.avatar_emoji || null;
         hasProfileAvatarImage = Boolean(session.user?.has_avatar);
+        profileAvatarColor = session.user?.avatar_color || "sage";
         currentWorkStatus = session.user?.work_status || "working";
         renderProfileAvatar();
         renderWorkStatus();
@@ -1273,6 +1305,12 @@
           window.sidebarRefreshEvents = new EventSource("/api/sidebar-events");
           window.sidebarRefreshEvents.addEventListener("sidebar-refresh", () =>
             window.refreshSidebarIndicators(),
+          );
+          window.sidebarRefreshEvents.addEventListener(
+            "team-status-refresh",
+            () => {
+              if (teamDialog.open) refreshTeamStatus();
+            },
           );
         }
         window.setInterval(

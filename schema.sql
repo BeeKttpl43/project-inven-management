@@ -694,6 +694,7 @@ CREATE TABLE public.users (
     avatar_emoji character varying(16),
     avatar_image bytea,
     avatar_mime_type character varying(40),
+    avatar_color character varying(20) DEFAULT 'sage'::character varying NOT NULL,
     work_status character varying(16) DEFAULT 'working'::character varying NOT NULL,
     is_protected boolean DEFAULT false NOT NULL,
     is_active boolean DEFAULT true NOT NULL,
@@ -1029,6 +1030,20 @@ ALTER TABLE ONLY public.suppliers
 
 ALTER TABLE ONLY public.users
     ADD CONSTRAINT users_pkey PRIMARY KEY (user_id);
+
+
+--
+-- Name: user_presence; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.user_presence (
+    user_id integer NOT NULL REFERENCES public.users(user_id) ON DELETE CASCADE,
+    session_id character varying(128) NOT NULL,
+    last_seen_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT user_presence_pkey PRIMARY KEY (user_id, session_id)
+);
+
+CREATE INDEX user_presence_last_seen_idx ON public.user_presence (last_seen_at);
 
 
 --

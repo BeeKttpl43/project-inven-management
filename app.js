@@ -77,6 +77,16 @@ function broadcastSidebarRefresh() {
   }
 }
 
+function broadcastTeamStatusRefresh() {
+  for (const client of sidebarEventClients) {
+    if (client.destroyed || client.writableEnded) {
+      sidebarEventClients.delete(client);
+      continue;
+    }
+    client.write("event: team-status-refresh\ndata: {}\n\n");
+  }
+}
+
 app.use((req, res, next) => {
   if (
     !req.path.startsWith("/api/") ||
@@ -122,10 +132,23 @@ async function ensureSalesSellerColumn() {
     ADD COLUMN IF NOT EXISTS avatar_emoji VARCHAR(16),
     ADD COLUMN IF NOT EXISTS avatar_image BYTEA,
     ADD COLUMN IF NOT EXISTS avatar_mime_type VARCHAR(40),
+    ADD COLUMN IF NOT EXISTS avatar_color VARCHAR(20) NOT NULL DEFAULT 'sage',
     ADD COLUMN IF NOT EXISTS work_status VARCHAR(16) NOT NULL DEFAULT 'working',
     ADD COLUMN IF NOT EXISTS is_protected BOOLEAN NOT NULL DEFAULT false,
     ADD COLUMN IF NOT EXISTS is_active BOOLEAN NOT NULL DEFAULT true,
     ADD COLUMN IF NOT EXISTS is_deleted BOOLEAN NOT NULL DEFAULT false
+  `);
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS user_presence (
+      user_id INTEGER NOT NULL REFERENCES users(user_id) ON DELETE CASCADE,
+      session_id VARCHAR(128) NOT NULL,
+      last_seen_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      PRIMARY KEY (user_id, session_id)
+    )
+  `);
+  await pool.query(`
+    CREATE INDEX IF NOT EXISTS user_presence_last_seen_idx
+    ON user_presence (last_seen_at)
   `);
   await pool.query(`
     ALTER TABLE products
@@ -824,6 +847,8 @@ app.post("/api/login", async (req, res) => {
         last_name: user.last_name,
         role: user.role,
       };
+      await touchUserPresence(user.user_id, req.sessionID);
+      broadcastTeamStatusRefresh();
       loginAttempts.delete(attemptKey);
       return res.json({
         message: "Signed in successfully.",
@@ -845,7 +870,8 @@ app.get("/api/me", async (req, res) => {
     try {
       const result = await pool.query(
         `SELECT u.user_id, u.username, u.first_name, u.last_name, u.role,
-          u.avatar_emoji, (u.avatar_image IS NOT NULL) AS has_avatar,
+          u.avatar_emoji, u.avatar_color,
+          (u.avatar_image IS NOT NULL) AS has_avatar,
           u.work_status,
                 r.can_manage_inventory, r.can_manage_purchasing, r.can_manage_users,
                 r.can_use_pos, r.can_view_sales, r.can_submit_stocktake
@@ -865,6 +891,7 @@ app.get("/api/me", async (req, res) => {
         last_name: currentUser.last_name,
         role: currentUser.role,
         avatar_emoji: currentUser.avatar_emoji,
+        avatar_color: currentUser.avatar_color,
         has_avatar: currentUser.has_avatar,
         work_status: currentUser.work_status,
       };
@@ -903,6 +930,14 @@ const PROFILE_AVATAR_EMOJIS = new Set([
   "🌈",
   "🪩",
 ]);
+const PROFILE_AVATAR_COLORS = new Set([
+  "sage",
+  "teal",
+  "blue",
+  "amber",
+  "coral",
+  "slate",
+]);
 
 function isSupportedAvatarImage(image, mimeType) {
   if (
@@ -931,6 +966,33 @@ function isSupportedAvatarImage(image, mimeType) {
 }
 
 const PROFILE_WORK_STATUSES = new Set(["working", "break", "meeting", "away"]);
+const PRESENCE_TIMEOUT = "3 minutes";
+
+async function touchUserPresence(userId, sessionId) {
+  await pool.query(
+    `DELETE FROM user_presence
+     WHERE user_id = $1 AND session_id <> $2
+       AND last_seen_at < NOW() - INTERVAL '${PRESENCE_TIMEOUT}'`,
+    [userId, sessionId],
+  );
+  await pool.query(
+    `INSERT INTO user_presence (user_id, session_id, last_seen_at)
+     VALUES ($1, $2, NOW())
+     ON CONFLICT (user_id, session_id)
+     DO UPDATE SET last_seen_at = EXCLUDED.last_seen_at`,
+    [userId, sessionId],
+  );
+}
+
+app.post("/api/me/presence", requireLogin, async (req, res) => {
+  try {
+    await touchUserPresence(req.session.user.id, req.sessionID);
+    res.json({ online: true });
+  } catch (err) {
+    console.error("User presence update failed:", err.message);
+    res.status(500).json({ message: "ไม่สามารถอัปเดตสถานะออนไลน์ได้" });
+  }
+});
 
 app.put("/api/me/status", requireLogin, async (req, res) => {
   const workStatus = req.body?.work_status;
@@ -950,7 +1012,9 @@ app.put("/api/me/status", requireLogin, async (req, res) => {
     if (!result.rows.length) {
       return res.status(404).json({ message: "ไม่พบบัญชีผู้ใช้" });
     }
+    await touchUserPresence(req.session.user.id, req.sessionID);
     req.session.user.work_status = result.rows[0].work_status;
+    broadcastTeamStatusRefresh();
     res.json({ work_status: result.rows[0].work_status });
   } catch (err) {
     console.error("Profile work status update failed:", err.message);
@@ -966,17 +1030,20 @@ app.get("/api/team-status", requireLogin, async (_req, res) => {
                 NULLIF(BTRIM(CONCAT_WS(' ', NULLIF(first_name, ''), NULLIF(last_name, ''))), ''),
                 username
               ) AS display_name,
-              role, COALESCE(work_status, 'working') AS work_status,
-              avatar_emoji
+              role,
+              CASE WHEN presence.last_seen_at IS NULL THEN 'offline'
+                   ELSE COALESCE(work_status, 'working')
+              END AS work_status,
+              avatar_emoji, avatar_color
        FROM users
+       LEFT JOIN (
+         SELECT user_id, MAX(last_seen_at) AS last_seen_at
+         FROM user_presence
+         WHERE last_seen_at >= NOW() - INTERVAL '${PRESENCE_TIMEOUT}'
+         GROUP BY user_id
+       ) AS presence ON presence.user_id = users.user_id
        WHERE is_active = true AND is_deleted = false
-       ORDER BY CASE COALESCE(work_status, 'working')
-                  WHEN 'working' THEN 1
-                  WHEN 'meeting' THEN 2
-                  WHEN 'break' THEN 3
-                  ELSE 4
-                END,
-                display_name`,
+       ORDER BY (presence.last_seen_at IS NULL), display_name`,
     );
     res.json(result.rows);
   } catch (err) {
@@ -1005,6 +1072,30 @@ app.get("/api/me/avatar", requireLogin, async (req, res) => {
   }
 });
 
+app.put("/api/me/avatar/color", requireLogin, async (req, res) => {
+  const color = req.body?.color;
+  if (typeof color !== "string" || !PROFILE_AVATAR_COLORS.has(color)) {
+    return res.status(400).json({ message: "กรุณาเลือกสีอวาตาร์ที่รองรับ" });
+  }
+  try {
+    const result = await pool.query(
+      `UPDATE users
+       SET avatar_color = $1, avatar_emoji = NULL
+       WHERE user_id = $2
+       RETURNING avatar_emoji, avatar_color,
+                 (avatar_image IS NOT NULL) AS has_avatar`,
+      [color, req.session.user.id],
+    );
+    if (!result.rows.length) {
+      return res.status(404).json({ message: "ไม่พบบัญชีผู้ใช้" });
+    }
+    res.json(result.rows[0]);
+  } catch (err) {
+    console.error("Profile avatar color update failed:", err.message);
+    res.status(500).json({ message: "ไม่สามารถบันทึกสีอวาตาร์ได้" });
+  }
+});
+
 app.put("/api/me/avatar", requireLogin, async (req, res) => {
   const emoji = req.body?.emoji;
   if (typeof emoji !== "string" || !PROFILE_AVATAR_EMOJIS.has(emoji)) {
@@ -1015,13 +1106,17 @@ app.put("/api/me/avatar", requireLogin, async (req, res) => {
       `UPDATE users
        SET avatar_emoji = $1, avatar_image = NULL, avatar_mime_type = NULL
        WHERE user_id = $2
-       RETURNING avatar_emoji`,
+      RETURNING avatar_emoji, avatar_color`,
       [emoji, req.session.user.id],
     );
     if (!result.rows.length) {
       return res.status(404).json({ message: "ไม่พบบัญชีผู้ใช้" });
     }
-    res.json({ avatar_emoji: result.rows[0].avatar_emoji, has_avatar: false });
+    res.json({
+      avatar_emoji: result.rows[0].avatar_emoji,
+      avatar_color: result.rows[0].avatar_color,
+      has_avatar: false,
+    });
   } catch (err) {
     console.error("Profile emoji update failed:", err.message);
     res.status(500).json({ message: "ไม่สามารถบันทึกอีโมจิได้" });
@@ -1056,13 +1151,17 @@ app.put(
         `UPDATE users
          SET avatar_emoji = NULL, avatar_image = $1, avatar_mime_type = $2
          WHERE user_id = $3
-         RETURNING user_id`,
+         RETURNING user_id, avatar_color`,
         [req.body, mimeType, req.session.user.id],
       );
       if (!result.rows.length) {
         return res.status(404).json({ message: "ไม่พบบัญชีผู้ใช้" });
       }
-      res.json({ avatar_emoji: null, has_avatar: true });
+      res.json({
+        avatar_emoji: null,
+        avatar_color: result.rows[0].avatar_color,
+        has_avatar: true,
+      });
     } catch (err) {
       console.error("Profile image update failed:", err.message);
       res.status(500).json({ message: "ไม่สามารถบันทึกรูปโปรไฟล์ได้" });
@@ -1074,15 +1173,20 @@ app.delete("/api/me/avatar", requireLogin, async (req, res) => {
   try {
     const result = await pool.query(
       `UPDATE users
-       SET avatar_emoji = NULL, avatar_image = NULL, avatar_mime_type = NULL
+         SET avatar_emoji = NULL, avatar_image = NULL,
+           avatar_mime_type = NULL, avatar_color = 'sage'
        WHERE user_id = $1
-       RETURNING user_id`,
+         RETURNING user_id, avatar_color`,
       [req.session.user.id],
     );
     if (!result.rows.length) {
       return res.status(404).json({ message: "ไม่พบบัญชีผู้ใช้" });
     }
-    res.json({ avatar_emoji: null, has_avatar: false });
+    res.json({
+      avatar_emoji: null,
+      avatar_color: result.rows[0].avatar_color,
+      has_avatar: false,
+    });
   } catch (err) {
     console.error("Profile avatar reset failed:", err.message);
     res.status(500).json({ message: "ไม่สามารถลบรูปโปรไฟล์ได้" });
@@ -1090,21 +1194,31 @@ app.delete("/api/me/avatar", requireLogin, async (req, res) => {
 });
 
 app.post("/api/logout", (req, res) => {
-  req.session.destroy((error) => {
-    if (error) {
-      return res.status(500).json({ message: "ออกจากระบบไม่สำเร็จ" });
-    }
-    res.clearCookie("connect.sid", {
-      httpOnly: true,
-      sameSite: "lax",
-      secure: isProduction,
+  const destroySession = () =>
+    req.session.destroy((error) => {
+      if (error) {
+        return res.status(500).json({ message: "ออกจากระบบไม่สำเร็จ" });
+      }
+      res.clearCookie("connect.sid", {
+        httpOnly: true,
+        sameSite: "lax",
+        secure: isProduction,
+      });
+      res.setHeader(
+        "Cache-Control",
+        "no-store, no-cache, must-revalidate, private",
+      );
+      res.json({ message: "ออกจากระบบสำเร็จ" });
     });
-    res.setHeader(
-      "Cache-Control",
-      "no-store, no-cache, must-revalidate, private",
-    );
-    res.json({ message: "ออกจากระบบสำเร็จ" });
-  });
+  if (!req.session.user?.id) return destroySession();
+  pool
+    .query("DELETE FROM user_presence WHERE user_id = $1 AND session_id = $2", [
+      req.session.user.id,
+      req.sessionID,
+    ])
+    .then(() => broadcastTeamStatusRefresh())
+    .catch((err) => console.error("User presence logout failed:", err.message))
+    .finally(destroySession);
 });
 
 // ==========================================

@@ -144,12 +144,14 @@ test("authenticated sidebar branding uses the configured shop name", async ({
   await expect(page).toHaveTitle(`${shopName} | Purchasing`);
 });
 
-test("profile menu saves an emoji, uploads an image, and resets to initials", async ({
+test("profile menu saves an avatar color, uploads an image, and resets to initials", async ({
   page,
 }) => {
   let avatarEmoji = "🎨";
+  let avatarColor = "sage";
   let hasAvatarImage = false;
   let workStatus = "working";
+  let currentUserOnline = true;
   const png = Buffer.from(
     "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/eWQAAAAASUVORK5CYII=",
     "base64",
@@ -167,6 +169,7 @@ test("profile menu saves an emoji, uploads an image, and resets to initials", as
               username: "browser_test",
               role: "test",
               avatar_emoji: avatarEmoji,
+              avatar_color: avatarColor,
               has_avatar: hasAvatarImage,
               work_status: workStatus,
             },
@@ -174,14 +177,24 @@ test("profile menu saves an emoji, uploads an image, and resets to initials", as
           },
         };
       }
-      if (path === "/api/me/avatar" && method === "PUT") {
-        avatarEmoji = body.emoji;
+      if (path === "/api/me/avatar/color" && method === "PUT") {
+        avatarEmoji = null;
+        avatarColor = body.color;
         hasAvatarImage = false;
-        return { body: { avatar_emoji: avatarEmoji, has_avatar: false } };
+        return {
+          body: {
+            avatar_emoji: avatarEmoji,
+            avatar_color: avatarColor,
+            has_avatar: false,
+          },
+        };
       }
       if (path === "/api/me/status" && method === "PUT") {
         workStatus = body.work_status;
         return { body: { work_status: workStatus } };
+      }
+      if (path === "/api/me/presence" && method === "POST") {
+        return { body: { online: true } };
       }
       if (path === "/api/team-status" && method === "GET") {
         return {
@@ -191,16 +204,19 @@ test("profile menu saves an emoji, uploads an image, and resets to initials", as
               username: "browser_test",
               display_name: "Browser Test User",
               role: "staff",
-              work_status: workStatus,
+              work_status: currentUserOnline ? workStatus : "offline",
               avatar_emoji: avatarEmoji,
+              avatar_color: avatarColor,
             },
             {
               user_id: stocktakeUserId + 1,
               username: "colleague",
               display_name: "Test Colleague",
               role: "cashier",
-              work_status: "working",
+              work_status: "offline",
               avatar_emoji: "✨",
+              avatar_color: "teal",
+              is_online: false,
             },
           ],
         };
@@ -208,12 +224,25 @@ test("profile menu saves an emoji, uploads an image, and resets to initials", as
       if (path === "/api/me/avatar/image" && method === "PUT") {
         avatarEmoji = null;
         hasAvatarImage = true;
-        return { body: { avatar_emoji: null, has_avatar: true } };
+        return {
+          body: {
+            avatar_emoji: null,
+            avatar_color: avatarColor,
+            has_avatar: true,
+          },
+        };
       }
       if (path === "/api/me/avatar" && method === "DELETE") {
         avatarEmoji = null;
+        avatarColor = "sage";
         hasAvatarImage = false;
-        return { body: { avatar_emoji: null, has_avatar: false } };
+        return {
+          body: {
+            avatar_emoji: null,
+            avatar_color: avatarColor,
+            has_avatar: false,
+          },
+        };
       }
       if (path === "/api/me/avatar" && method === "GET" && hasAvatarImage) {
         return { contentType: "image/png", rawBody: png };
@@ -224,21 +253,34 @@ test("profile menu saves an emoji, uploads an image, and resets to initials", as
 
   await page.goto("/purchasing.html");
   await expect(page.locator(".profile-avatar")).toHaveText("🎨");
+  await expect
+    .poll(() =>
+      requests.some(
+        (request) =>
+          request.path === "/api/me/presence" && request.method === "POST",
+      ),
+    )
+    .toBe(true);
   await page.locator(".profile-trigger").click();
   await expect(
-    page.getByRole("button", { name: "ใช้อีโมจิ 🎨" }),
+    page.getByRole("button", { name: "ใช้สี เขียวหม่น" }),
   ).toHaveAttribute("aria-pressed", "true");
-  await page.getByRole("button", { name: "สุ่มอีโมจิโปรไฟล์" }).click();
+  await page.getByRole("button", { name: "ใช้สี ฟ้าหม่น" }).click();
   await expect(page.locator(".profile-avatar-status")).toHaveText("บันทึกแล้ว");
-  await expect(page.locator(".profile-avatar")).not.toHaveText("🎨");
-  await page.getByRole("button", { name: "ใช้อีโมจิ 🚀" }).click();
-  await expect(page.locator(".profile-avatar")).toHaveText("🚀");
-  await expect(page.locator(".profile-avatar-status")).toHaveText("บันทึกแล้ว");
+  await expect(page.locator(".profile-avatar")).toHaveText("B");
+  await expect(page.locator(".profile-avatar")).toHaveAttribute(
+    "data-avatar-color",
+    "blue",
+  );
   await page.reload();
-  await expect(page.locator(".profile-avatar")).toHaveText("🚀");
+  await expect(page.locator(".profile-avatar")).toHaveText("B");
+  await expect(page.locator(".profile-avatar")).toHaveAttribute(
+    "data-avatar-color",
+    "blue",
+  );
   await page.locator(".profile-trigger").click();
   await expect(
-    page.getByRole("button", { name: "ใช้อีโมจิ 🚀" }),
+    page.getByRole("button", { name: "ใช้สี ฟ้าหม่น" }),
   ).toHaveAttribute("aria-pressed", "true");
 
   await page.locator(".profile-avatar-file-input").setInputFiles({
@@ -254,6 +296,10 @@ test("profile menu saves an emoji, uploads an image, and resets to initials", as
 
   await page.getByRole("button", { name: "ใช้อักษรย่อ" }).click();
   await expect(page.locator(".profile-avatar")).toHaveText("B");
+  await expect(page.locator(".profile-avatar")).toHaveAttribute(
+    "data-avatar-color",
+    "sage",
+  );
   expect(
     requests.some(
       (request) =>
@@ -279,9 +325,39 @@ test("profile menu saves an emoji, uploads an image, and resets to initials", as
   const teamDialog = page.getByRole("dialog", { name: "สถานะทีม" });
   await expect(teamDialog.getByText("Browser Test User")).toBeVisible();
   await expect(teamDialog.getByText("Test Colleague")).toBeVisible();
+  await expect(
+    teamDialog.locator(".team-status-member-avatar").nth(1),
+  ).toHaveAttribute("data-avatar-color", "teal");
+  await expect(
+    teamDialog.locator(".team-status-badge.status-offline"),
+  ).toContainText("ออฟไลน์");
   await teamDialog.getByRole("button", { name: "กรองสถานะ พักอยู่" }).click();
   await expect(teamDialog.getByText("Browser Test User")).toBeVisible();
   await expect(teamDialog.getByText("Test Colleague")).toHaveCount(0);
+  await teamDialog.getByRole("button", { name: "กรองสถานะ ออฟไลน์" }).click();
+  await expect(teamDialog.getByText("Test Colleague")).toBeVisible();
+  await expect(teamDialog.getByText("Browser Test User")).toHaveCount(0);
+  await teamDialog.getByRole("button", { name: "กรองสถานะ ทั้งหมด" }).click();
+  const teamStatusRequestCount = requests.filter(
+    (request) => request.path === "/api/team-status",
+  ).length;
+  currentUserOnline = false;
+  await page.evaluate(() =>
+    window.sidebarRefreshEvents.dispatchEvent(new Event("team-status-refresh")),
+  );
+  await expect
+    .poll(
+      () =>
+        requests.filter((request) => request.path === "/api/team-status")
+          .length,
+    )
+    .toBe(teamStatusRequestCount + 1);
+  await expect(
+    teamDialog
+      .locator(".team-status-member")
+      .filter({ hasText: "Browser Test User" })
+      .locator(".team-status-badge"),
+  ).toContainText("ออฟไลน์");
   await teamDialog.getByRole("button", { name: "ปิดหน้าต่างสถานะทีม" }).click();
 });
 
