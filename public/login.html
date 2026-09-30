@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>ALLin Shop | Sign In</title>
+    <title>ALLin shop | Sign In</title>
     <link rel="icon" type="image/png" href="/logo.png" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -11,10 +11,7 @@
       href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
       rel="stylesheet"
     />
-    <link
-      href="/vendor/bootstrap-5.3.0.min.css"
-      rel="stylesheet"
-    />
+    <link href="/vendor/bootstrap-5.3.0.min.css" rel="stylesheet" />
     <link rel="stylesheet" href="/styles.css" />
   </head>
   <body style="visibility: hidden" class="login-page">
@@ -30,9 +27,11 @@
     <main class="login-shell" id="login-shell">
       <section class="login-brand" id="login-brand">
         <div class="login-logo">
-          <img src="/logo.png" alt="ALLin Shop Logo" />
+          <img id="login-shop-logo" src="/logo.png" alt="โลโก้ร้านค้า" />
         </div>
-        <h1>ALLin Shop<br />Inventory Management</h1>
+        <h1>
+          <span id="login-shop-name">ALLin shop</span><br />Inventory Management
+        </h1>
         <p class="mb-4 text-white-75">
           Manage products, sales, and stock replenishment with ease.
         </p>
@@ -209,7 +208,8 @@
     </main>
 
     <footer class="login-footer">
-      © 2026 ALLin Shop. All rights reserved.
+      © 2026 <span id="login-footer-shop-name">ALLin shop</span>. All rights
+      reserved.
     </footer>
 
     <script>
@@ -239,6 +239,7 @@
       }
 
       async function checkAlreadyLoggedIn() {
+        await loadPublicShopName();
         try {
           const res = await fetch("/api/me", { cache: "no-store" });
           const me = await res.json();
@@ -252,6 +253,23 @@
         document.body.style.visibility = "visible";
       }
 
+      async function loadPublicShopName() {
+        try {
+          const response = await fetch("/api/public-settings", {
+            cache: "no-store",
+          });
+          if (!response.ok) return;
+          const settings = await response.json();
+          const shopName = String(settings.shop_name || "").trim();
+          if (!shopName) return;
+          document.title = `${shopName} | Sign In`;
+          document.getElementById("login-shop-name").textContent = shopName;
+          document.getElementById("login-footer-shop-name").textContent =
+            shopName;
+          document.getElementById("login-shop-logo").alt = `โลโก้ ${shopName}`;
+        } catch {}
+      }
+
       function togglePassword() {
         const passInput = document.getElementById("password");
         const eyeIcon = document.getElementById("eye-icon");
@@ -263,6 +281,21 @@
           eyeIcon.innerHTML = `<path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path><circle cx="12" cy="12" r="3"></circle>`;
         }
       }
+
+      const usernameInput = document.getElementById("username");
+      const rememberUsername = document.getElementById("remember-me");
+      const rememberedUsernameKey = "stationery-remembered-username";
+      try {
+        const rememberedUsername = localStorage.getItem(rememberedUsernameKey);
+        if (rememberedUsername) usernameInput.value = rememberedUsername;
+      } catch {}
+      rememberUsername.addEventListener("change", () => {
+        if (!rememberUsername.checked) {
+          try {
+            localStorage.removeItem(rememberedUsernameKey);
+          } catch {}
+        }
+      });
 
       // Caps Lock Detection
       const passInput = document.getElementById("password");
@@ -367,6 +400,13 @@
 
           const username = document.getElementById("username").value;
           const password = document.getElementById("password").value;
+          try {
+            if (rememberUsername.checked) {
+              localStorage.setItem(rememberedUsernameKey, username.trim());
+            } else {
+              localStorage.removeItem(rememberedUsernameKey);
+            }
+          } catch {}
 
           fetch("/api/login", {
             method: "POST",

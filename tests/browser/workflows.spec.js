@@ -1,0 +1,573 @@
+const { test, expect } = require("@playwright/test");
+
+const stocktakeUserId = 7;
+
+function permissions(overrides = {}) {
+  return {
+    can_manage_inventory: false,
+    can_manage_purchasing: false,
+    can_manage_users: false,
+    can_use_pos: false,
+    can_view_sales: false,
+    can_submit_stocktake: false,
+    ...overrides,
+  };
+}
+
+async function mockApi(
+  page,
+  rolePermissions,
+  handler = async () => undefined,
+  shopName = "Browser Test Shop",
+) {
+  const requests = [];
+
+  await page.route("**/api/**", async (route) => {
+    const request = route.request();
+    const url = new URL(request.url());
+    const method = request.method();
+    if (url.pathname === "/api/sidebar-events") return route.abort();
+
+    let body;
+    if (request.postData()) {
+      try {
+        body = JSON.parse(request.postData());
+      } catch {
+        body = request.postData();
+      }
+    }
+    requests.push({
+      method,
+      path: url.pathname,
+      body,
+      contentType: request.headers()["content-type"] || "",
+    });
+
+    let mock;
+    if (url.pathname === "/api/me") {
+      mock = await handler({ path: url.pathname, method, body, url });
+      mock ||= {
+        body: {
+          loggedIn: true,
+          user: {
+            id: stocktakeUserId,
+            username: "browser_test",
+            role: "test",
+            avatar_emoji: null,
+            has_avatar: false,
+          },
+          permissions: rolePermissions,
+        },
+      };
+    } else if (url.pathname === "/api/settings") {
+      mock = { body: { shop_name: shopName } };
+    } else {
+      mock = await handler({ path: url.pathname, method, body, url });
+    }
+
+    if (!mock) {
+      if (url.pathname === "/api/products" && method === "GET") {
+        mock = { body: [] };
+      } else if (url.pathname === "/api/categories") {
+        mock = { body: [] };
+      } else if (url.pathname === "/api/suppliers") {
+        mock = { body: [] };
+      } else if (url.pathname === "/api/purchase-orders") {
+        mock = { body: [] };
+      } else if (url.pathname === "/api/sales") {
+        mock = { body: [] };
+      } else if (url.pathname === "/api/sales-summary") {
+        mock = { body: { total_amount: 0, bill_count: 0, total_quantity: 0 } };
+      } else if (url.pathname === "/api/stocktake-session") {
+        mock = { body: { session: null, items: [] } };
+      } else if (
+        url.pathname.includes("notifications") ||
+        url.pathname.includes("stocktake-session-history") ||
+        url.pathname.endsWith("/lots")
+      ) {
+        mock = { body: [] };
+      } else {
+        mock = { body: {} };
+      }
+    }
+
+    await route.fulfill({
+      status: mock.status || 200,
+      contentType: mock.contentType || "application/json",
+      body: mock.rawBody ?? JSON.stringify(mock.body ?? {}),
+    });
+  });
+
+  return requests;
+}
+
+test("login branding uses the configured shop name", async ({ page }) => {
+  await mockApi(page, permissions(), async ({ path }) => {
+    if (path === "/api/public-settings") {
+      return { body: { shop_name: "Mali Stationery" } };
+    }
+    return undefined;
+  });
+
+  await page.goto("/login.html");
+
+  await expect(page).toHaveTitle("Mali Stationery | Sign In");
+  await expect(page.locator("#login-shop-name")).toHaveText("Mali Stationery");
+  await expect(page.locator("#login-footer-shop-name")).toHaveText(
+    "Mali Stationery",
+  );
+  await expect(page.locator("#login-shop-logo")).toHaveAttribute(
+    "alt",
+    "โลโก้ Mali Stationery",
+  );
+});
+
+test("authenticated sidebar branding uses the configured shop name", async ({
+  page,
+}) => {
+  const shopName = "Mali Stationery";
+  await mockApi(
+    page,
+    permissions({ can_manage_purchasing: true }),
+    async ({ path }) => {
+      if (path === "/api/public-settings") {
+        return { body: { shop_name: shopName } };
+      }
+      return undefined;
+    },
+    shopName,
+  );
+
+  await page.goto("/purchasing.html");
+
+  await expect(page.locator(".shop-name-text")).toHaveText(shopName);
+  await expect(page).toHaveTitle(`${shopName} | Purchasing`);
+});
+
+test("profile menu saves an emoji, uploads an image, and resets to initials", async ({
+  page,
+}) => {
+  let avatarEmoji = "🎨";
+  let hasAvatarImage = false;
+  let workStatus = "working";
+  const png = Buffer.from(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/eWQAAAAASUVORK5CYII=",
+    "base64",
+  );
+  const requests = await mockApi(
+    page,
+    permissions({ can_manage_purchasing: true }),
+    async ({ path, method, body }) => {
+      if (path === "/api/me" && method === "GET") {
+        return {
+          body: {
+            loggedIn: true,
+            user: {
+              id: stocktakeUserId,
+              username: "browser_test",
+              role: "test",
+              avatar_emoji: avatarEmoji,
+              has_avatar: hasAvatarImage,
+              work_status: workStatus,
+            },
+            permissions: permissions({ can_manage_purchasing: true }),
+          },
+        };
+      }
+      if (path === "/api/me/avatar" && method === "PUT") {
+        avatarEmoji = body.emoji;
+        hasAvatarImage = false;
+        return { body: { avatar_emoji: avatarEmoji, has_avatar: false } };
+      }
+      if (path === "/api/me/status" && method === "PUT") {
+        workStatus = body.work_status;
+        return { body: { work_status: workStatus } };
+      }
+      if (path === "/api/team-status" && method === "GET") {
+        return {
+          body: [
+            {
+              user_id: stocktakeUserId,
+              username: "browser_test",
+              display_name: "Browser Test User",
+              role: "staff",
+              work_status: workStatus,
+              avatar_emoji: avatarEmoji,
+            },
+            {
+              user_id: stocktakeUserId + 1,
+              username: "colleague",
+              display_name: "Test Colleague",
+              role: "cashier",
+              work_status: "working",
+              avatar_emoji: "✨",
+            },
+          ],
+        };
+      }
+      if (path === "/api/me/avatar/image" && method === "PUT") {
+        avatarEmoji = null;
+        hasAvatarImage = true;
+        return { body: { avatar_emoji: null, has_avatar: true } };
+      }
+      if (path === "/api/me/avatar" && method === "DELETE") {
+        avatarEmoji = null;
+        hasAvatarImage = false;
+        return { body: { avatar_emoji: null, has_avatar: false } };
+      }
+      if (path === "/api/me/avatar" && method === "GET" && hasAvatarImage) {
+        return { contentType: "image/png", rawBody: png };
+      }
+      return undefined;
+    },
+  );
+
+  await page.goto("/purchasing.html");
+  await expect(page.locator(".profile-avatar")).toHaveText("🎨");
+  await page.locator(".profile-trigger").click();
+  await expect(
+    page.getByRole("button", { name: "ใช้อีโมจิ 🎨" }),
+  ).toHaveAttribute("aria-pressed", "true");
+  await page.getByRole("button", { name: "สุ่มอีโมจิโปรไฟล์" }).click();
+  await expect(page.locator(".profile-avatar-status")).toHaveText("บันทึกแล้ว");
+  await expect(page.locator(".profile-avatar")).not.toHaveText("🎨");
+  await page.getByRole("button", { name: "ใช้อีโมจิ 🚀" }).click();
+  await expect(page.locator(".profile-avatar")).toHaveText("🚀");
+  await expect(page.locator(".profile-avatar-status")).toHaveText("บันทึกแล้ว");
+  await page.reload();
+  await expect(page.locator(".profile-avatar")).toHaveText("🚀");
+  await page.locator(".profile-trigger").click();
+  await expect(
+    page.getByRole("button", { name: "ใช้อีโมจิ 🚀" }),
+  ).toHaveAttribute("aria-pressed", "true");
+
+  await page.locator(".profile-avatar-file-input").setInputFiles({
+    name: "avatar.png",
+    mimeType: "image/png",
+    buffer: png,
+  });
+  await expect(page.locator(".profile-avatar img")).toBeVisible();
+  expect(
+    requests.find((request) => request.path === "/api/me/avatar/image")
+      .contentType,
+  ).toBe("image/png");
+
+  await page.getByRole("button", { name: "ใช้อักษรย่อ" }).click();
+  await expect(page.locator(".profile-avatar")).toHaveText("B");
+  expect(
+    requests.some(
+      (request) =>
+        request.path === "/api/me/avatar" && request.method === "DELETE",
+    ),
+  ).toBe(true);
+  await page.getByRole("button", { name: "ตั้งสถานะ พักอยู่" }).click();
+  await expect(page.locator(".profile-current-status")).toContainText(
+    "พักอยู่",
+  );
+  await expect(page.locator(".profile-work-status-feedback")).toHaveText(
+    "บันทึกสถานะแล้ว",
+  );
+  await page.reload();
+  await expect(page.locator(".profile-current-status")).toContainText(
+    "พักอยู่",
+  );
+  await page.locator(".profile-trigger").click();
+  await expect(
+    page.getByRole("button", { name: "ตั้งสถานะ พักอยู่" }),
+  ).toHaveAttribute("aria-pressed", "true");
+  await page.getByRole("button", { name: "ดูสถานะทีม" }).click();
+  const teamDialog = page.getByRole("dialog", { name: "สถานะทีม" });
+  await expect(teamDialog.getByText("Browser Test User")).toBeVisible();
+  await expect(teamDialog.getByText("Test Colleague")).toBeVisible();
+  await teamDialog.getByRole("button", { name: "กรองสถานะ พักอยู่" }).click();
+  await expect(teamDialog.getByText("Browser Test User")).toBeVisible();
+  await expect(teamDialog.getByText("Test Colleague")).toHaveCount(0);
+  await teamDialog.getByRole("button", { name: "ปิดหน้าต่างสถานะทีม" }).click();
+});
+
+test("POS checkout adds products to the cart and submits the selected quantities", async ({
+  page,
+}) => {
+  const product = {
+    product_id: 11,
+    sku: "NB-11",
+    product_name: "Test Notebook",
+    category_name: "Paper",
+    sell_price: 10,
+    current_stock: 3,
+    is_active: true,
+  };
+  const requests = await mockApi(
+    page,
+    permissions({ can_use_pos: true }),
+    async ({ path, method }) => {
+      if (path === "/api/products" && method === "GET") {
+        return { body: [product] };
+      }
+      if (path === "/api/checkout" && method === "POST") {
+        return { body: { sale: { sale_id: 501 } } };
+      }
+      if (path === "/api/sales/501") {
+        return {
+          body: {
+            sale: {
+              sale_id: 501,
+              total_amount: 20,
+              gross_total_amount: 20,
+              status: "completed",
+              created_at: new Date().toISOString(),
+              seller_username: "browser_test",
+            },
+            items: [
+              {
+                product_name: product.product_name,
+                sku: product.sku,
+                quantity: 2,
+                unit_price: 10,
+                subtotal: 20,
+              },
+            ],
+          },
+        };
+      }
+      return undefined;
+    },
+  );
+
+  await page.goto("/pos.html");
+  await expect(page.locator("#pos-product-grid")).toContainText(
+    "Test Notebook",
+  );
+  const addButton = page.getByRole("button", { name: /เพิ่มในตะกร้า/ });
+  await addButton.click();
+  await addButton.click();
+  await expect(page.locator("#cart-total")).toHaveText("20.00 ฿");
+  await page.locator("#checkout-button").click();
+
+  await expect(page.locator("#cart-count")).toHaveText("0 ชิ้น");
+  await expect(page.locator(".app-toast")).toContainText("ชำระเงินสำเร็จ");
+  const checkout = requests.find(
+    (request) => request.path === "/api/checkout" && request.method === "POST",
+  );
+  expect(checkout.body).toEqual({
+    items: [{ product_id: 11, quantity: 2 }],
+  });
+});
+
+test("cashier submits a partial return request with the chosen quantity and reason", async ({
+  page,
+}) => {
+  const sale = {
+    sale_id: 502,
+    status: "completed",
+    created_at: new Date().toISOString(),
+    seller_username: "browser_test",
+    item_count: 1,
+    total_quantity: 2,
+    total_amount: 20,
+  };
+  const requests = await mockApi(
+    page,
+    permissions({ can_use_pos: true, can_view_sales: true }),
+    async ({ path, method }) => {
+      if (path === "/api/products" && method === "GET") {
+        return { body: [] };
+      }
+      if (path === "/api/sales" && method === "GET") {
+        return { body: [sale] };
+      }
+      if (path === "/api/sales/502" && method === "GET") {
+        return {
+          body: {
+            sale,
+            items: [
+              {
+                item_id: 603,
+                product_name: "Test Notebook",
+                sku: "NB-11",
+                available_quantity: 2,
+              },
+            ],
+          },
+        };
+      }
+      if (path === "/api/sales/502/return-requests" && method === "POST") {
+        return { status: 201, body: { message: "ส่งคำขอคืนสินค้าแล้ว" } };
+      }
+      return undefined;
+    },
+  );
+
+  await page.goto("/pos.html");
+  await page.getByRole("button", { name: "ขอคืนสินค้า" }).click();
+  await page.locator(".return-qty-input").fill("1");
+  await page.locator("#return-sale-reason").fill("สินค้าเสียหาย");
+  await page.locator("#confirm-return-sale").click();
+
+  await expect(page.locator(".app-toast")).toContainText(
+    "ส่งคำขอคืนสินค้าแล้ว",
+  );
+  const request = requests.find(
+    (item) =>
+      item.path === "/api/sales/502/return-requests" && item.method === "POST",
+  );
+  expect(request.body).toEqual({
+    items: [{ item_id: 603, quantity: 1 }],
+    reason: "สินค้าเสียหาย",
+  });
+});
+
+test("staff starts a stocktake, records a count, saves it, and submits the round", async ({
+  page,
+}) => {
+  let session = null;
+  const sessionItems = [
+    {
+      item_id: 701,
+      product_id: 11,
+      sku: "NB-11",
+      product_name: "Test Notebook",
+      previous_stock: 8,
+      lot_stock: 8,
+      counted_stock: null,
+      note: "",
+      recount_reason: null,
+      is_required: true,
+    },
+  ];
+  const requests = await mockApi(
+    page,
+    permissions({ can_submit_stocktake: true, can_use_pos: true }),
+    async ({ path, method, body }) => {
+      if (path === "/api/stocktake-session" && method === "GET") {
+        return { body: { session, items: session ? sessionItems : [] } };
+      }
+      if (path === "/api/stocktake-sessions" && method === "POST") {
+        session = {
+          session_id: 801,
+          title: body.title,
+          status: "draft",
+          created_by: stocktakeUserId,
+        };
+        return {
+          status: 201,
+          body: { message: "เริ่มรอบตรวจนับแล้ว", product_count: 1 },
+        };
+      }
+      if (path === "/api/stocktake-sessions/801/items" && method === "PUT") {
+        for (const item of body.items) {
+          Object.assign(
+            sessionItems.find(
+              (sessionItem) => sessionItem.item_id === item.item_id,
+            ),
+            item,
+          );
+        }
+        return { body: { message: "บันทึกร่างแล้ว" } };
+      }
+      if (path === "/api/stocktake-sessions/801/submit" && method === "POST") {
+        session.status = "submitted";
+        return { body: { message: "ส่งผลตรวจนับแล้ว" } };
+      }
+      return undefined;
+    },
+  );
+
+  await page.addInitScript(() => {
+    window.__stocktakeCountInputEvents = 0;
+    document.addEventListener(
+      "input",
+      (event) => {
+        if (event.target.matches(".stocktake-table input[type=number]")) {
+          window.__stocktakeCountInputEvents += 1;
+        }
+      },
+      true,
+    );
+  });
+  await page.goto("/stocktake.html");
+  await page.locator("#start-stocktake-button").click();
+  await expect(page.locator("#active-stocktake-session")).toBeVisible();
+  const countInput = page.locator(".stocktake-table tbody input[type=number]");
+  await countInput.fill("8");
+  await expect
+    .poll(() => page.evaluate(() => window.__stocktakeCountInputEvents))
+    .toBe(1);
+  await expect(page.locator("#stocktake-progress-label")).toHaveText(
+    "นับแล้ว 1/1 รายการ",
+  );
+  await page.locator("#submit-stocktake-session").click();
+  const confirmation = page.locator(".app-dialog-confirm");
+  await expect(confirmation).toBeVisible();
+  await confirmation.locator(".app-dialog-submit").click();
+
+  await expect(page.locator("#stocktake-status")).toContainText("ส่งแล้ว");
+  const draftSave = requests.find(
+    (request) =>
+      request.path === "/api/stocktake-sessions/801/items" &&
+      request.method === "PUT",
+  );
+  expect(draftSave.body.items).toEqual([
+    { item_id: 701, counted_stock: 8, note: "" },
+  ]);
+  expect(
+    requests.some(
+      (request) =>
+        request.path === "/api/stocktake-sessions/801/submit" &&
+        request.method === "POST",
+    ),
+  ).toBe(true);
+});
+
+test("inventory user submits a product deletion request with a reason", async ({
+  page,
+}) => {
+  const product = {
+    product_id: 34,
+    sku: "DEL-34",
+    product_name: "Test Product",
+    category_id: 1,
+    category_name: "Paper",
+    cost_price: 10,
+    sell_price: 25,
+    current_stock: 4,
+    reorder_point: 2,
+    is_active: true,
+  };
+  const requests = await mockApi(
+    page,
+    permissions({ can_manage_inventory: true }),
+    async ({ path, method }) => {
+      if (path === "/api/products" && method === "GET") {
+        return { body: [product] };
+      }
+      if (path === "/api/categories")
+        return { body: [{ category_id: 1, category_name: "Paper" }] };
+      if (path === "/api/products/34/delete-requests" && method === "POST") {
+        return {
+          status: 201,
+          body: { message: "ส่งคำขอลบสินค้าแล้ว รออนุมัติ" },
+        };
+      }
+      return undefined;
+    },
+  );
+
+  await page.goto("/product-edit.html?id=34");
+  await expect(page.locator("#product-heading")).toHaveText("Test Product");
+  await page.locator("#delete-button").click();
+  await expect(page.locator("#delete-modal")).toBeVisible();
+  await page.locator("#delete-reason").fill("สินค้าชำรุด");
+  await page.locator("#confirm-delete-button").click();
+
+  await expect(page.locator("#page-status")).toContainText(
+    "ส่งคำขอลบสินค้าแล้ว",
+  );
+  await expect(page.locator("#delete-modal")).toBeHidden();
+  const request = requests.find(
+    (item) =>
+      item.path === "/api/products/34/delete-requests" &&
+      item.method === "POST",
+  );
+  expect(request.body).toEqual({ reason: "สินค้าชำรุด" });
+});

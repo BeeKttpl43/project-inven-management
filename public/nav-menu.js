@@ -165,6 +165,24 @@
   };
   const svgNamespace = "http://www.w3.org/2000/svg";
 
+  fetch("/api/public-settings", { cache: "no-store" })
+    .then((response) => (response.ok ? response.json() : null))
+    .then((settings) => {
+      const shopName = String(settings?.shop_name || "").trim();
+      if (!shopName) return;
+      document
+        .querySelectorAll(".shop-name-text")
+        .forEach((brand) => (brand.textContent = shopName));
+      document
+        .querySelectorAll(".navbar-logo-img")
+        .forEach((logo) => (logo.alt = `โลโก้ ${shopName}`));
+      const separator = document.title.indexOf("|");
+      if (separator >= 0) {
+        document.title = `${shopName} ${document.title.slice(separator)}`;
+      }
+    })
+    .catch(() => {});
+
   const createMenuIcon = (path) => {
     const svg = document.createElementNS(svgNamespace, "svg");
     svg.setAttribute("viewBox", "0 0 24 24");
@@ -374,8 +392,11 @@
     const profileCaption = document.createElement("span");
     profileCaption.className = "profile-caption";
     profileCaption.textContent = "ผู้ใช้งาน";
+    const profileCurrentStatus = document.createElement("span");
+    profileCurrentStatus.className = "profile-current-status";
     const username = account.querySelector("strong");
     if (username) profileCopy.append(profileCaption, username);
+    profileCopy.append(profileCurrentStatus);
     const profileChevron = document.createElement("span");
     profileChevron.className = "profile-chevron";
     profileChevron.setAttribute("aria-hidden", "true");
@@ -391,9 +412,474 @@
     const profilePanelName = document.createElement("strong");
     profilePanelName.className = "profile-panel-name";
     if (username) profilePanelName.textContent = username.textContent;
+
+    const statusControl = document.createElement("section");
+    statusControl.className = "profile-work-status-control";
+    const statusLabel = document.createElement("span");
+    statusLabel.className = "profile-work-status-label";
+    statusLabel.textContent = "สถานะการทำงาน";
+    const statusHeading = document.createElement("div");
+    statusHeading.className = "profile-work-status-heading";
+    const openTeamStatus = document.createElement("button");
+    openTeamStatus.className = "profile-work-status-team-button";
+    openTeamStatus.type = "button";
+    openTeamStatus.textContent = "ดูทีม";
+    openTeamStatus.setAttribute("aria-label", "ดูสถานะทีม");
+    statusHeading.append(statusLabel, openTeamStatus);
+    const statusOptions = document.createElement("div");
+    statusOptions.className = "profile-work-status-options";
+    statusOptions.setAttribute("role", "group");
+    statusOptions.setAttribute("aria-label", "เลือกสถานะการทำงาน");
+    const statusFeedback = document.createElement("small");
+    statusFeedback.className = "profile-work-status-feedback";
+    statusFeedback.setAttribute("role", "status");
+    statusFeedback.setAttribute("aria-live", "polite");
+    const workStatuses = [
+      { value: "working", label: "กำลังทำงาน" },
+      { value: "break", label: "พักอยู่" },
+      { value: "meeting", label: "ประชุม" },
+      { value: "away", label: "ไม่อยู่" },
+    ];
+    let currentWorkStatus = "working";
+
+    const renderWorkStatus = () => {
+      const activeStatus =
+        workStatuses.find((status) => status.value === currentWorkStatus) ||
+        workStatuses[0];
+      profileCurrentStatus.replaceChildren();
+      const triggerDot = document.createElement("span");
+      triggerDot.className = `profile-status-dot status-${activeStatus.value}`;
+      triggerDot.setAttribute("aria-hidden", "true");
+      const triggerLabel = document.createElement("span");
+      triggerLabel.textContent = activeStatus.label;
+      profileCurrentStatus.append(triggerDot, triggerLabel);
+
+      statusOptions.querySelectorAll("button").forEach((button) => {
+        const isSelected = button.dataset.status === currentWorkStatus;
+        button.classList.toggle("is-selected", isSelected);
+        button.setAttribute("aria-pressed", String(isSelected));
+      });
+    };
+
+    const setWorkStatus = async (workStatus) => {
+      statusOptions.querySelectorAll("button").forEach((button) => {
+        button.disabled = true;
+      });
+      statusFeedback.textContent = "กำลังบันทึกสถานะ...";
+      try {
+        const response = await fetch("/api/me/status", {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ work_status: workStatus }),
+        });
+        const result = await response.json();
+        if (!response.ok) {
+          throw new Error(result.message || "บันทึกสถานะไม่สำเร็จ");
+        }
+        currentWorkStatus = result.work_status;
+        renderWorkStatus();
+        statusFeedback.textContent = "บันทึกสถานะแล้ว";
+      } catch (error) {
+        statusFeedback.textContent = error.message;
+      } finally {
+        statusOptions.querySelectorAll("button").forEach((button) => {
+          button.disabled = false;
+        });
+      }
+    };
+
+    workStatuses.forEach((status) => {
+      const choice = document.createElement("button");
+      choice.className = "profile-work-status-option";
+      choice.type = "button";
+      choice.dataset.status = status.value;
+      choice.setAttribute("aria-label", `ตั้งสถานะ ${status.label}`);
+      const dot = document.createElement("span");
+      dot.className = `profile-status-dot status-${status.value}`;
+      dot.setAttribute("aria-hidden", "true");
+      const label = document.createElement("span");
+      label.textContent = status.label;
+      choice.append(dot, label);
+      choice.addEventListener("click", () => setWorkStatus(status.value));
+      statusOptions.append(choice);
+    });
+    statusControl.append(statusHeading, statusOptions, statusFeedback);
+
+    const teamDialog = document.createElement("dialog");
+    teamDialog.className = "team-status-dialog";
+    teamDialog.setAttribute("aria-labelledby", "team-status-title");
+    const teamDialogContent = document.createElement("div");
+    teamDialogContent.className = "team-status-dialog-content";
+    const teamDialogHeader = document.createElement("header");
+    teamDialogHeader.className = "team-status-dialog-header";
+    const teamHeadingCopy = document.createElement("div");
+    const teamEyebrow = document.createElement("small");
+    teamEyebrow.className = "team-status-eyebrow";
+    teamEyebrow.textContent = "ภาพรวมทีม";
+    const teamTitle = document.createElement("h2");
+    teamTitle.className = "team-status-title";
+    teamTitle.id = "team-status-title";
+    teamTitle.textContent = "สถานะทีม";
+    const teamSubtitle = document.createElement("p");
+    teamSubtitle.className = "team-status-subtitle";
+    teamSubtitle.textContent = "สถานะที่แต่ละคนตั้งไว้";
+    teamHeadingCopy.append(teamEyebrow, teamTitle, teamSubtitle);
+    const teamHeaderActions = document.createElement("div");
+    teamHeaderActions.className = "team-status-header-actions";
+    const refreshTeamButton = document.createElement("button");
+    refreshTeamButton.className = "team-status-icon-button";
+    refreshTeamButton.type = "button";
+    refreshTeamButton.textContent = "↻";
+    refreshTeamButton.title = "รีเฟรชสถานะทีม";
+    refreshTeamButton.setAttribute("aria-label", "รีเฟรชสถานะทีม");
+    const closeTeamButton = document.createElement("button");
+    closeTeamButton.className = "team-status-icon-button team-status-close";
+    closeTeamButton.type = "button";
+    closeTeamButton.textContent = "×";
+    closeTeamButton.title = "ปิดหน้าต่างสถานะทีม";
+    closeTeamButton.setAttribute("aria-label", "ปิดหน้าต่างสถานะทีม");
+    teamHeaderActions.append(refreshTeamButton, closeTeamButton);
+    teamDialogHeader.append(teamHeadingCopy, teamHeaderActions);
+    const teamFilters = document.createElement("div");
+    teamFilters.className = "team-status-filters";
+    teamFilters.setAttribute("role", "group");
+    teamFilters.setAttribute("aria-label", "กรองสถานะทีม");
+    const teamList = document.createElement("div");
+    teamList.className = "team-status-list";
+    teamList.setAttribute("aria-live", "polite");
+    const teamDialogFooter = document.createElement("footer");
+    teamDialogFooter.className = "team-status-dialog-footer";
+    const teamUpdated = document.createElement("small");
+    teamUpdated.className = "team-status-updated";
+    teamUpdated.textContent = "กำลังโหลดสถานะ...";
+    teamDialogFooter.append(teamUpdated);
+    teamDialogContent.append(
+      teamDialogHeader,
+      teamFilters,
+      teamList,
+      teamDialogFooter,
+    );
+    teamDialog.append(teamDialogContent);
+    const teamFilterOptions = [
+      { value: "all", label: "ทั้งหมด" },
+      ...workStatuses,
+    ];
+    let selectedTeamFilter = "all";
+    let teamStatusMembers = [];
+    let teamRefreshTimer = null;
+
+    const renderTeamStatus = () => {
+      teamFilters.replaceChildren();
+      const counts = Object.fromEntries(
+        workStatuses.map((status) => [status.value, 0]),
+      );
+      teamStatusMembers.forEach((member) => {
+        if (counts[member.work_status] !== undefined) {
+          counts[member.work_status] += 1;
+        }
+      });
+      teamFilterOptions.forEach((filter) => {
+        const button = document.createElement("button");
+        button.className = "team-status-filter";
+        button.type = "button";
+        button.setAttribute("aria-label", `กรองสถานะ ${filter.label}`);
+        button.setAttribute(
+          "aria-pressed",
+          String(selectedTeamFilter === filter.value),
+        );
+        const label = document.createElement("span");
+        label.textContent = filter.label;
+        const count = document.createElement("strong");
+        count.textContent = String(
+          filter.value === "all"
+            ? teamStatusMembers.length
+            : counts[filter.value] || 0,
+        );
+        button.append(label, count);
+        button.addEventListener("click", () => {
+          selectedTeamFilter = filter.value;
+          renderTeamStatus();
+        });
+        teamFilters.append(button);
+      });
+
+      const visibleMembers = teamStatusMembers.filter(
+        (member) =>
+          selectedTeamFilter === "all" ||
+          member.work_status === selectedTeamFilter,
+      );
+      teamList.replaceChildren();
+      if (!visibleMembers.length) {
+        const emptyState = document.createElement("p");
+        emptyState.className = "team-status-empty";
+        emptyState.textContent = "ไม่มีสมาชิกในสถานะนี้";
+        teamList.append(emptyState);
+        return;
+      }
+      visibleMembers.forEach((member) => {
+        const status =
+          workStatuses.find((item) => item.value === member.work_status) ||
+          workStatuses[0];
+        const row = document.createElement("article");
+        row.className = "team-status-member";
+        const memberAvatar = document.createElement("span");
+        memberAvatar.className = "team-status-member-avatar";
+        memberAvatar.textContent =
+          member.avatar_emoji ||
+          String(member.display_name || member.username || "U")
+            .trim()
+            .slice(0, 1)
+            .toLocaleUpperCase("th-TH");
+        memberAvatar.setAttribute("aria-hidden", "true");
+        const memberCopy = document.createElement("div");
+        memberCopy.className = "team-status-member-copy";
+        const memberName = document.createElement("strong");
+        memberName.className = "team-status-member-name";
+        memberName.textContent = member.display_name || member.username;
+        const roleLabels = {
+          admin: "ผู้ดูแลระบบ",
+          manager: "ผู้จัดการ",
+          staff: "พนักงาน",
+          cashier: "แคชเชียร์",
+          inventory: "คลังสินค้า",
+        };
+        const memberRole = document.createElement("small");
+        memberRole.className = "team-status-member-role";
+        memberRole.textContent =
+          roleLabels[member.role] || member.role || "สมาชิกทีม";
+        memberCopy.append(memberName, memberRole);
+        const memberStatus = document.createElement("span");
+        memberStatus.className = `team-status-badge status-${status.value}`;
+        const memberStatusDot = document.createElement("span");
+        memberStatusDot.className = `profile-status-dot status-${status.value}`;
+        memberStatusDot.setAttribute("aria-hidden", "true");
+        const memberStatusLabel = document.createElement("span");
+        memberStatusLabel.textContent = status.label;
+        memberStatus.append(memberStatusDot, memberStatusLabel);
+        row.append(memberAvatar, memberCopy, memberStatus);
+        teamList.append(row);
+      });
+    };
+
+    const refreshTeamStatus = async () => {
+      refreshTeamButton.disabled = true;
+      teamUpdated.textContent = "กำลังอัปเดตสถานะ...";
+      try {
+        const response = await fetch("/api/team-status", { cache: "no-store" });
+        const result = await response.json();
+        if (!response.ok) {
+          throw new Error(result.message || "โหลดสถานะทีมไม่สำเร็จ");
+        }
+        teamStatusMembers = Array.isArray(result) ? result : [];
+        renderTeamStatus();
+        teamUpdated.textContent = `อัปเดตล่าสุด ${new Date().toLocaleTimeString("th-TH", { hour: "2-digit", minute: "2-digit" })}`;
+      } catch (error) {
+        teamUpdated.textContent = error.message;
+      } finally {
+        refreshTeamButton.disabled = false;
+      }
+    };
+
+    openTeamStatus.addEventListener("click", async () => {
+      if (!teamDialog.open) teamDialog.showModal();
+      await refreshTeamStatus();
+      window.clearInterval(teamRefreshTimer);
+      teamRefreshTimer = window.setInterval(refreshTeamStatus, 30000);
+    });
+    refreshTeamButton.addEventListener("click", refreshTeamStatus);
+    closeTeamButton.addEventListener("click", () => teamDialog.close());
+    teamDialog.addEventListener("close", () => {
+      window.clearInterval(teamRefreshTimer);
+      teamRefreshTimer = null;
+    });
+    teamDialog.addEventListener("click", (event) => {
+      if (event.target === teamDialog) teamDialog.close();
+    });
+
+    const avatarControl = document.createElement("div");
+    avatarControl.className = "profile-avatar-controls";
+    const avatarHeading = document.createElement("div");
+    avatarHeading.className = "profile-avatar-heading";
+    const avatarControlLabel = document.createElement("span");
+    avatarControlLabel.className = "profile-avatar-label";
+    avatarControlLabel.textContent = "รูปโปรไฟล์";
+    const randomizeAvatar = document.createElement("button");
+    randomizeAvatar.className = "profile-avatar-randomize";
+    randomizeAvatar.type = "button";
+    randomizeAvatar.setAttribute("aria-label", "สุ่มอีโมจิโปรไฟล์");
+    randomizeAvatar.innerHTML = '<span aria-hidden="true">✦</span> สุ่ม';
+    avatarHeading.append(avatarControlLabel, randomizeAvatar);
+    const emojiGrid = document.createElement("div");
+    emojiGrid.className = "profile-avatar-emoji-grid";
+    emojiGrid.setAttribute("role", "group");
+    emojiGrid.setAttribute("aria-label", "เลือกอีโมจิโปรไฟล์");
+    const avatarStatus = document.createElement("small");
+    avatarStatus.className = "profile-avatar-status";
+    avatarStatus.setAttribute("role", "status");
+    avatarStatus.setAttribute("aria-live", "polite");
+    const avatarEmojis = [
+      "✨",
+      "🎨",
+      "🚀",
+      "🎮",
+      "📚",
+      "💎",
+      "🎧",
+      "☕",
+      "🌟",
+      "🧋",
+      "🌈",
+      "🪩",
+    ];
+    let profileAvatarEmoji = null;
+    let hasProfileAvatarImage = false;
+
+    const renderProfileAvatar = () => {
+      const name = username?.textContent.trim() || "U";
+      avatar.replaceChildren();
+      if (hasProfileAvatarImage) {
+        const image = document.createElement("img");
+        image.src = `/api/me/avatar?v=${Date.now()}`;
+        image.alt = "";
+        avatar.append(image);
+      } else {
+        avatar.textContent =
+          profileAvatarEmoji || name.slice(0, 1).toLocaleUpperCase("th-TH");
+      }
+      emojiGrid.querySelectorAll(".profile-avatar-emoji").forEach((choice) => {
+        const isSelected = choice.textContent === profileAvatarEmoji;
+        choice.classList.toggle("is-selected", isSelected);
+        choice.setAttribute("aria-pressed", String(isSelected));
+      });
+    };
+
+    const setAvatarSaving = (isSaving) => {
+      avatarControl
+        .querySelectorAll("button, input")
+        .forEach((control) => (control.disabled = isSaving));
+    };
+
+    const animateAvatar = () => {
+      avatar.classList.remove("is-changing");
+      void avatar.offsetWidth;
+      avatar.classList.add("is-changing");
+    };
+
+    const saveAvatarResponse = async (response) => {
+      const result = await response.json();
+      if (!response.ok)
+        throw new Error(result.message || "บันทึกรูปโปรไฟล์ไม่สำเร็จ");
+      profileAvatarEmoji = result.avatar_emoji || null;
+      hasProfileAvatarImage = Boolean(result.has_avatar);
+      renderProfileAvatar();
+      animateAvatar();
+      avatarStatus.textContent = "บันทึกแล้ว";
+    };
+
+    const saveAvatarEmoji = async (emoji) => {
+      setAvatarSaving(true);
+      avatarStatus.textContent = "กำลังบันทึก...";
+      try {
+        await saveAvatarResponse(
+          await fetch("/api/me/avatar", {
+            method: "PUT",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ emoji }),
+          }),
+        );
+      } catch (error) {
+        avatarStatus.textContent = error.message;
+      } finally {
+        setAvatarSaving(false);
+      }
+    };
+
+    avatarEmojis.forEach((emoji) => {
+      const choice = document.createElement("button");
+      choice.className = "profile-avatar-emoji";
+      choice.type = "button";
+      choice.textContent = emoji;
+      choice.title = `ใช้อีโมจิ ${emoji}`;
+      choice.setAttribute("aria-label", `ใช้อีโมจิ ${emoji}`);
+      choice.addEventListener("click", async () => {
+        await saveAvatarEmoji(emoji);
+      });
+      emojiGrid.append(choice);
+    });
+    randomizeAvatar.addEventListener("click", () => {
+      const choices = avatarEmojis.filter(
+        (emoji) => emoji !== profileAvatarEmoji,
+      );
+      const randomEmoji = choices[Math.floor(Math.random() * choices.length)];
+      saveAvatarEmoji(randomEmoji);
+    });
+
+    const avatarActions = document.createElement("div");
+    avatarActions.className = "profile-avatar-actions";
+    const uploadAvatar = document.createElement("input");
+    uploadAvatar.className = "profile-avatar-file-input";
+    uploadAvatar.type = "file";
+    uploadAvatar.accept = "image/png,image/jpeg,image/webp";
+    uploadAvatar.setAttribute("aria-label", "เลือกรูปโปรไฟล์");
+    const uploadButton = document.createElement("button");
+    uploadButton.className = "profile-avatar-action";
+    uploadButton.type = "button";
+    uploadButton.textContent = "เลือกรูป";
+    uploadButton.addEventListener("click", () => uploadAvatar.click());
+    uploadAvatar.addEventListener("change", async () => {
+      const image = uploadAvatar.files?.[0];
+      if (!image) return;
+      if (image.size > 512 * 1024) {
+        avatarStatus.textContent = "รูปต้องมีขนาดไม่เกิน 512KB";
+        uploadAvatar.value = "";
+        return;
+      }
+      setAvatarSaving(true);
+      avatarStatus.textContent = "กำลังอัปโหลด...";
+      try {
+        await saveAvatarResponse(
+          await fetch("/api/me/avatar/image", {
+            method: "PUT",
+            headers: { "Content-Type": image.type },
+            body: image,
+          }),
+        );
+      } catch (error) {
+        avatarStatus.textContent = error.message;
+      } finally {
+        uploadAvatar.value = "";
+        setAvatarSaving(false);
+      }
+    });
+
+    const resetAvatar = document.createElement("button");
+    resetAvatar.className = "profile-avatar-action";
+    resetAvatar.type = "button";
+    resetAvatar.textContent = "ใช้อักษรย่อ";
+    resetAvatar.addEventListener("click", async () => {
+      setAvatarSaving(true);
+      avatarStatus.textContent = "กำลังบันทึก...";
+      try {
+        await saveAvatarResponse(
+          await fetch("/api/me/avatar", { method: "DELETE" }),
+        );
+      } catch (error) {
+        avatarStatus.textContent = error.message;
+      } finally {
+        setAvatarSaving(false);
+      }
+    });
+    avatarActions.append(uploadButton, uploadAvatar, resetAvatar);
+    avatarControl.append(avatarHeading, emojiGrid, avatarActions, avatarStatus);
+
     const logoutButton = account.querySelector("button");
     if (logoutButton) logoutButton.classList.add("profile-sign-out");
-    profilePanel.append(profilePanelCaption, profilePanelName);
+    profilePanel.append(
+      profilePanelCaption,
+      profilePanelName,
+      statusControl,
+      avatarControl,
+    );
     if (logoutButton) profilePanel.append(logoutButton);
     profileMenu.append(profileTrigger, profilePanel);
 
@@ -449,6 +935,7 @@
     topbarActions.append(notificationPanel);
     topbar.append(topbarLeading, topbarActions);
     document.body.prepend(topbar);
+    document.body.append(teamDialog);
 
     const scrim = document.createElement("button");
     scrim.className = "sidebar-scrim";
@@ -775,6 +1262,11 @@
       .then((session) => {
         applyPermissions(session);
         if (!session?.loggedIn) return;
+        profileAvatarEmoji = session.user?.avatar_emoji || null;
+        hasProfileAvatarImage = Boolean(session.user?.has_avatar);
+        currentWorkStatus = session.user?.work_status || "working";
+        renderProfileAvatar();
+        renderWorkStatus();
         activePermissions = session.permissions || {};
         window.refreshSidebarIndicators();
         if (typeof EventSource !== "undefined") {
@@ -804,9 +1296,8 @@
       .catch(() => applyPermissions(null));
 
     const syncProfile = () => {
-      const name = username?.textContent.trim() || "U";
-      avatar.textContent = name.slice(0, 1).toLocaleUpperCase("th-TH");
-      profilePanelName.textContent = name;
+      profilePanelName.textContent = username?.textContent.trim() || "U";
+      renderProfileAvatar();
     };
 
     if (username) {

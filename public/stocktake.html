@@ -3,12 +3,9 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Stationery Depot | Stocktake</title>
+    <title>ALLin shop | Stocktake</title>
     <link rel="icon" type="image/png" href="/logo.png" />
-    <link
-      href="/vendor/bootstrap-5.3.0.min.css"
-      rel="stylesheet"
-    />
+    <link href="/vendor/bootstrap-5.3.0.min.css" rel="stylesheet" />
     <link rel="stylesheet" href="/styles.css" />
     <script src="/nav-menu.js" defer></script>
     <script src="/formatters.js"></script>
@@ -783,15 +780,17 @@
           if (!item.is_required) {
             statusCell.textContent =
               item.recount_reason || "ไม่ต้องนับรายการนี้แล้ว";
-            statusCell.className = "text-muted";
+            statusCell.className = "stocktake-line-status text-muted";
           } else if (item.recount_reason) {
             statusCell.textContent = item.recount_reason;
-            statusCell.className = "text-danger small";
+            statusCell.className = "stocktake-line-status text-danger small";
           } else {
             statusCell.textContent =
               item.counted_stock === null ? "ยังไม่นับ" : "บันทึกแล้ว";
             statusCell.className =
-              item.counted_stock === null ? "text-muted" : "text-success";
+              item.counted_stock === null
+                ? "stocktake-line-status text-muted"
+                : "stocktake-line-status text-success";
           }
           row.append(productCell, countCell, noteCell, statusCell);
           list.append(row);

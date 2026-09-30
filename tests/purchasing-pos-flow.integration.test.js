@@ -213,6 +213,14 @@ test(
       });
       await waitForServer(baseUrl, child, () => serverOutput);
 
+      const publicSettingsResponse = await fetch(
+        `${baseUrl}/api/public-settings`,
+      );
+      assert.equal(publicSettingsResponse.status, 200);
+      const publicSettings = await publicSettingsResponse.json();
+      assert.deepEqual(Object.keys(publicSettings), ["shop_name"]);
+      assert.equal(typeof publicSettings.shop_name, "string");
+
       const cashierCookie = await login(baseUrl, cashierName);
       const managerCookie = await login(baseUrl, managerName);
 
@@ -229,6 +237,77 @@ test(
 
       let poId1;
       let poId2;
+
+      await t.test(
+        "profile avatar is saved per user and image uploads are validated",
+        async () => {
+          const emojiResult = await managerApi("/api/me/avatar", {
+            method: "PUT",
+            body: { emoji: "🚀" },
+          });
+          assert.equal(emojiResult.status, 200);
+          assert.equal(emojiResult.body.avatar_emoji, "🚀");
+
+          const profileWithEmoji = await managerApi("/api/me");
+          assert.equal(profileWithEmoji.body.user.avatar_emoji, "🚀");
+          assert.equal(profileWithEmoji.body.user.has_avatar, false);
+
+          const png = Buffer.from(
+            "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/eWQAAAAASUVORK5CYII=",
+            "base64",
+          );
+          const uploadResponse = await fetch(`${baseUrl}/api/me/avatar/image`, {
+            method: "PUT",
+            headers: {
+              Cookie: managerCookie,
+              "Content-Type": "image/png",
+            },
+            body: png,
+          });
+          assert.equal(uploadResponse.status, 200);
+
+          const profileWithImage = await managerApi("/api/me");
+          assert.equal(profileWithImage.body.user.avatar_emoji, null);
+          assert.equal(profileWithImage.body.user.has_avatar, true);
+          const imageResponse = await fetch(`${baseUrl}/api/me/avatar`, {
+            headers: { Cookie: managerCookie },
+          });
+          assert.equal(imageResponse.status, 200);
+          assert.equal(imageResponse.headers.get("content-type"), "image/png");
+          assert.deepEqual(Buffer.from(await imageResponse.arrayBuffer()), png);
+
+          const otherUserImage = await fetch(`${baseUrl}/api/me/avatar`, {
+            headers: { Cookie: cashierCookie },
+          });
+          assert.equal(otherUserImage.status, 404);
+
+          const invalidImage = await fetch(`${baseUrl}/api/me/avatar/image`, {
+            method: "PUT",
+            headers: {
+              Cookie: managerCookie,
+              "Content-Type": "image/png",
+            },
+            body: Buffer.from("not a png"),
+          });
+          assert.equal(invalidImage.status, 400);
+
+          const oversizedImage = await fetch(`${baseUrl}/api/me/avatar/image`, {
+            method: "PUT",
+            headers: {
+              Cookie: managerCookie,
+              "Content-Type": "image/png",
+            },
+            body: Buffer.alloc(512 * 1024 + 1),
+          });
+          assert.equal(oversizedImage.status, 413);
+
+          const resetResult = await managerApi("/api/me/avatar", {
+            method: "DELETE",
+          });
+          assert.equal(resetResult.status, 200);
+          assert.equal(resetResult.body.has_avatar, false);
+        },
+      );
 
       await t.test(
         "creating purchase order does not increase stock until explicitly received",

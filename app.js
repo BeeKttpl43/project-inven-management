@@ -119,6 +119,10 @@ async function ensureSalesSellerColumn() {
     ALTER TABLE users
     ADD COLUMN IF NOT EXISTS first_name VARCHAR(100) NOT NULL DEFAULT '',
     ADD COLUMN IF NOT EXISTS last_name VARCHAR(100) NOT NULL DEFAULT '',
+    ADD COLUMN IF NOT EXISTS avatar_emoji VARCHAR(16),
+    ADD COLUMN IF NOT EXISTS avatar_image BYTEA,
+    ADD COLUMN IF NOT EXISTS avatar_mime_type VARCHAR(40),
+    ADD COLUMN IF NOT EXISTS work_status VARCHAR(16) NOT NULL DEFAULT 'working',
     ADD COLUMN IF NOT EXISTS is_protected BOOLEAN NOT NULL DEFAULT false,
     ADD COLUMN IF NOT EXISTS is_active BOOLEAN NOT NULL DEFAULT true,
     ADD COLUMN IF NOT EXISTS is_deleted BOOLEAN NOT NULL DEFAULT false
@@ -841,6 +845,8 @@ app.get("/api/me", async (req, res) => {
     try {
       const result = await pool.query(
         `SELECT u.user_id, u.username, u.first_name, u.last_name, u.role,
+          u.avatar_emoji, (u.avatar_image IS NOT NULL) AS has_avatar,
+          u.work_status,
                 r.can_manage_inventory, r.can_manage_purchasing, r.can_manage_users,
                 r.can_use_pos, r.can_view_sales, r.can_submit_stocktake
          FROM users u
@@ -858,6 +864,9 @@ app.get("/api/me", async (req, res) => {
         first_name: currentUser.first_name,
         last_name: currentUser.last_name,
         role: currentUser.role,
+        avatar_emoji: currentUser.avatar_emoji,
+        has_avatar: currentUser.has_avatar,
+        work_status: currentUser.work_status,
       };
       return res.json({
         loggedIn: true,
@@ -877,6 +886,206 @@ app.get("/api/me", async (req, res) => {
     }
   } else {
     res.json({ loggedIn: false });
+  }
+});
+
+const PROFILE_AVATAR_EMOJIS = new Set([
+  "✨",
+  "🎨",
+  "🚀",
+  "🎮",
+  "📚",
+  "💎",
+  "🎧",
+  "☕",
+  "🌟",
+  "🧋",
+  "🌈",
+  "🪩",
+]);
+
+function isSupportedAvatarImage(image, mimeType) {
+  if (
+    !Buffer.isBuffer(image) ||
+    image.length === 0 ||
+    image.length > 512 * 1024
+  ) {
+    return false;
+  }
+  if (mimeType === "image/png") {
+    return image
+      .subarray(0, 8)
+      .equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
+  }
+  if (mimeType === "image/jpeg") {
+    return image[0] === 0xff && image[1] === 0xd8 && image[2] === 0xff;
+  }
+  if (mimeType === "image/webp") {
+    return (
+      image.length >= 12 &&
+      image.toString("ascii", 0, 4) === "RIFF" &&
+      image.toString("ascii", 8, 12) === "WEBP"
+    );
+  }
+  return false;
+}
+
+const PROFILE_WORK_STATUSES = new Set(["working", "break", "meeting", "away"]);
+
+app.put("/api/me/status", requireLogin, async (req, res) => {
+  const workStatus = req.body?.work_status;
+  if (
+    typeof workStatus !== "string" ||
+    !PROFILE_WORK_STATUSES.has(workStatus)
+  ) {
+    return res.status(400).json({ message: "กรุณาเลือกสถานะที่รองรับ" });
+  }
+  try {
+    const result = await pool.query(
+      `UPDATE users SET work_status = $1
+       WHERE user_id = $2
+       RETURNING work_status`,
+      [workStatus, req.session.user.id],
+    );
+    if (!result.rows.length) {
+      return res.status(404).json({ message: "ไม่พบบัญชีผู้ใช้" });
+    }
+    req.session.user.work_status = result.rows[0].work_status;
+    res.json({ work_status: result.rows[0].work_status });
+  } catch (err) {
+    console.error("Profile work status update failed:", err.message);
+    res.status(500).json({ message: "ไม่สามารถบันทึกสถานะได้" });
+  }
+});
+
+app.get("/api/team-status", requireLogin, async (_req, res) => {
+  try {
+    const result = await pool.query(
+      `SELECT
+              COALESCE(
+                NULLIF(BTRIM(CONCAT_WS(' ', NULLIF(first_name, ''), NULLIF(last_name, ''))), ''),
+                username
+              ) AS display_name,
+              role, COALESCE(work_status, 'working') AS work_status,
+              avatar_emoji
+       FROM users
+       WHERE is_active = true AND is_deleted = false
+       ORDER BY CASE COALESCE(work_status, 'working')
+                  WHEN 'working' THEN 1
+                  WHEN 'meeting' THEN 2
+                  WHEN 'break' THEN 3
+                  ELSE 4
+                END,
+                display_name`,
+    );
+    res.json(result.rows);
+  } catch (err) {
+    console.error("Team work status lookup failed:", err.message);
+    res.status(500).json({ message: "ไม่สามารถโหลดสถานะทีมได้" });
+  }
+});
+
+app.get("/api/me/avatar", requireLogin, async (req, res) => {
+  try {
+    const result = await pool.query(
+      "SELECT avatar_image, avatar_mime_type FROM users WHERE user_id = $1",
+      [req.session.user.id],
+    );
+    const avatar = result.rows[0];
+    if (!avatar?.avatar_image || !avatar.avatar_mime_type) {
+      return res.status(404).json({ message: "ยังไม่มีรูปโปรไฟล์" });
+    }
+    res.setHeader("Content-Type", avatar.avatar_mime_type);
+    res.setHeader("Cache-Control", "private, no-store");
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    res.send(avatar.avatar_image);
+  } catch (err) {
+    console.error("Profile avatar lookup failed:", err.message);
+    res.status(500).json({ message: "ไม่สามารถโหลดรูปโปรไฟล์ได้" });
+  }
+});
+
+app.put("/api/me/avatar", requireLogin, async (req, res) => {
+  const emoji = req.body?.emoji;
+  if (typeof emoji !== "string" || !PROFILE_AVATAR_EMOJIS.has(emoji)) {
+    return res.status(400).json({ message: "กรุณาเลือกอีโมจิที่รองรับ" });
+  }
+  try {
+    const result = await pool.query(
+      `UPDATE users
+       SET avatar_emoji = $1, avatar_image = NULL, avatar_mime_type = NULL
+       WHERE user_id = $2
+       RETURNING avatar_emoji`,
+      [emoji, req.session.user.id],
+    );
+    if (!result.rows.length) {
+      return res.status(404).json({ message: "ไม่พบบัญชีผู้ใช้" });
+    }
+    res.json({ avatar_emoji: result.rows[0].avatar_emoji, has_avatar: false });
+  } catch (err) {
+    console.error("Profile emoji update failed:", err.message);
+    res.status(500).json({ message: "ไม่สามารถบันทึกอีโมจิได้" });
+  }
+});
+
+app.put(
+  "/api/me/avatar/image",
+  requireLogin,
+  (req, res, next) => {
+    express.raw({
+      type: ["image/png", "image/jpeg", "image/webp"],
+      limit: "512kb",
+    })(req, res, (err) => {
+      if (err) {
+        return res.status(err.status || 400).json({
+          message: "รูปต้องเป็น PNG, JPEG หรือ WebP และมีขนาดไม่เกิน 512KB",
+        });
+      }
+      next();
+    });
+  },
+  async (req, res) => {
+    const mimeType = req.get("content-type");
+    if (!isSupportedAvatarImage(req.body, mimeType)) {
+      return res.status(400).json({
+        message: "รูปต้องเป็น PNG, JPEG หรือ WebP และมีขนาดไม่เกิน 512KB",
+      });
+    }
+    try {
+      const result = await pool.query(
+        `UPDATE users
+         SET avatar_emoji = NULL, avatar_image = $1, avatar_mime_type = $2
+         WHERE user_id = $3
+         RETURNING user_id`,
+        [req.body, mimeType, req.session.user.id],
+      );
+      if (!result.rows.length) {
+        return res.status(404).json({ message: "ไม่พบบัญชีผู้ใช้" });
+      }
+      res.json({ avatar_emoji: null, has_avatar: true });
+    } catch (err) {
+      console.error("Profile image update failed:", err.message);
+      res.status(500).json({ message: "ไม่สามารถบันทึกรูปโปรไฟล์ได้" });
+    }
+  },
+);
+
+app.delete("/api/me/avatar", requireLogin, async (req, res) => {
+  try {
+    const result = await pool.query(
+      `UPDATE users
+       SET avatar_emoji = NULL, avatar_image = NULL, avatar_mime_type = NULL
+       WHERE user_id = $1
+       RETURNING user_id`,
+      [req.session.user.id],
+    );
+    if (!result.rows.length) {
+      return res.status(404).json({ message: "ไม่พบบัญชีผู้ใช้" });
+    }
+    res.json({ avatar_emoji: null, has_avatar: false });
+  } catch (err) {
+    console.error("Profile avatar reset failed:", err.message);
+    res.status(500).json({ message: "ไม่สามารถลบรูปโปรไฟล์ได้" });
   }
 });
 
@@ -5108,6 +5317,20 @@ app.patch(
   },
 );
 
+// The public login page only needs the store's display name.
+app.get("/api/public-settings", async (req, res) => {
+  res.setHeader("Cache-Control", "no-store");
+  try {
+    const result = await pool.query(
+      "SELECT shop_name FROM shop_settings LIMIT 1",
+    );
+    res.json({ shop_name: result.rows[0]?.shop_name || "ALLin shop" });
+  } catch (err) {
+    console.error("Public shop name lookup failed:", err.message);
+    res.status(500).json({ message: "ไม่สามารถโหลดชื่อร้านค้าได้" });
+  }
+});
+
 // ─── Shop Settings ─────────────────────────────────────────────────────────
 // GET: any logged-in user can read (needed for receipts & slips)
 app.get("/api/settings", requireLogin, async (req, res) => {
@@ -5117,7 +5340,7 @@ app.get("/api/settings", requireLogin, async (req, res) => {
     );
     if (!result.rows.length)
       return res.json({
-        shop_name: "ALLin Shop",
+        shop_name: "ALLin shop",
         tax_id: "",
         address: "",
         phone: "",

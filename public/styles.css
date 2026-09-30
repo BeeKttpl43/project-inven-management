@@ -1518,7 +1518,17 @@ h6,
   font-weight: 800;
   height: 34px;
   justify-content: center;
+  position: relative;
   width: 34px;
+}
+.profile-avatar.is-changing {
+  animation: avatar-pop 0.38s cubic-bezier(0.2, 0.8, 0.25, 1.2);
+}
+.profile-avatar img {
+  border-radius: inherit;
+  height: 100%;
+  object-fit: cover;
+  width: 100%;
 }
 .profile-copy {
   display: grid;
@@ -1537,6 +1547,33 @@ h6,
   overflow: hidden;
   text-overflow: ellipsis;
 }
+.profile-current-status {
+  align-items: center;
+  color: rgba(231, 246, 243, 0.78);
+  display: flex;
+  font-size: 0.64rem;
+  font-weight: 600;
+  gap: 5px;
+  line-height: 1.2;
+}
+.profile-status-dot {
+  background: #9ba8ad;
+  border-radius: 50%;
+  display: inline-block;
+  flex: 0 0 8px;
+  height: 8px;
+  width: 8px;
+}
+.profile-status-dot.status-working {
+  background: #47c98b;
+  box-shadow: 0 0 0 3px rgba(71, 201, 139, 0.15);
+}
+.profile-status-dot.status-break {
+  background: #edaa4f;
+}
+.profile-status-dot.status-meeting {
+  background: #70a8e8;
+}
 .profile-chevron {
   border-bottom: 1.5px solid rgba(242, 248, 247, 0.85);
   border-right: 1.5px solid rgba(242, 248, 247, 0.85);
@@ -1551,14 +1588,14 @@ h6,
   transform: rotate(225deg);
 }
 .profile-panel {
-  background: #fff;
-  border: 1px solid #e7ebed;
-  border-radius: 12px;
-  box-shadow: 0 18px 46px rgba(18, 43, 55, 0.16);
+  background: linear-gradient(155deg, #fff 0%, #fbfdfd 100%);
+  border: 1px solid #e1e9e9;
+  border-radius: 16px;
+  box-shadow: 0 22px 56px rgba(18, 43, 55, 0.2);
   display: grid;
-  gap: 5px;
-  min-width: 230px;
-  padding: 15px;
+  gap: 8px;
+  min-width: min(320px, calc(100vw - 24px));
+  padding: 20px;
   position: absolute;
   right: 0;
   top: calc(100% + 8px);
@@ -1576,6 +1613,432 @@ h6,
   font-size: 0.88rem;
   margin-bottom: 7px;
   overflow-wrap: anywhere;
+}
+.profile-work-status-control {
+  background: #f6f9f8;
+  border: 1px solid #e7eeed;
+  border-radius: 11px;
+  display: grid;
+  gap: 8px;
+  margin: 0 0 2px;
+  padding: 11px;
+}
+.profile-work-status-heading {
+  align-items: center;
+  display: flex;
+  justify-content: space-between;
+}
+.profile-work-status-label {
+  color: var(--ink);
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+.profile-work-status-team-button {
+  background: transparent;
+  border: 0;
+  border-radius: 6px;
+  color: #247b70;
+  cursor: pointer;
+  font-size: 0.68rem;
+  font-weight: 700;
+  padding: 4px 6px;
+}
+.profile-work-status-team-button:hover,
+.profile-work-status-team-button:focus-visible {
+  background: #eaf5f2;
+  color: #155e56;
+}
+.profile-work-status-options {
+  display: grid;
+  gap: 6px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.profile-work-status-option {
+  align-items: center;
+  background: #fff;
+  border: 1px solid #e0e8e7;
+  border-radius: 8px;
+  color: #40575c;
+  cursor: pointer;
+  display: flex;
+  font-size: 0.7rem;
+  font-weight: 600;
+  gap: 8px;
+  min-height: 36px;
+  padding: 6px 9px;
+  text-align: left;
+  transition:
+    background 0.16s ease,
+    border-color 0.16s ease,
+    transform 0.16s ease;
+}
+.profile-work-status-option:hover,
+.profile-work-status-option:focus-visible {
+  border-color: #9dcac0;
+  transform: translateY(-1px);
+}
+.profile-work-status-option.is-selected {
+  background: #eaf5f0;
+  border-color: #4a9b81;
+  color: #215d4b;
+}
+.profile-work-status-option:disabled {
+  cursor: wait;
+  opacity: 0.6;
+}
+.profile-work-status-feedback {
+  color: var(--muted);
+  font-size: 0.65rem;
+  min-height: 1em;
+}
+.team-status-dialog {
+  border: 1px solid rgba(222, 233, 231, 0.9);
+  border-radius: 16px;
+  box-shadow: 0 24px 72px rgba(10, 32, 39, 0.28);
+  color: var(--ink);
+  max-height: min(760px, calc(100dvh - 32px));
+  max-width: min(620px, calc(100vw - 28px));
+  overflow: hidden;
+  padding: 0;
+  width: 100%;
+}
+.team-status-dialog::backdrop {
+  animation: team-status-backdrop 0.16s ease both;
+  background: rgba(15, 34, 41, 0.56);
+  backdrop-filter: blur(3px);
+}
+.team-status-dialog[open] {
+  animation: team-status-enter 0.2s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+.team-status-dialog-content {
+  display: flex;
+  flex-direction: column;
+  max-height: min(760px, calc(100dvh - 32px));
+}
+.team-status-dialog-header {
+  align-items: flex-start;
+  background:
+    radial-gradient(
+      circle at 92% 0%,
+      rgba(132, 213, 183, 0.2),
+      transparent 35%
+    ),
+    linear-gradient(135deg, #f6fbf9, #fff 72%);
+  border-bottom: 1px solid #e7eeed;
+  display: flex;
+  flex: 0 0 auto;
+  justify-content: space-between;
+  padding: 22px 24px 18px;
+}
+.team-status-eyebrow {
+  color: #398775;
+  display: block;
+  font-size: 0.68rem;
+  font-weight: 800;
+  margin-bottom: 4px;
+}
+.team-status-title {
+  color: #1c3037;
+  font-size: 1.2rem;
+  font-weight: 750;
+  margin: 0;
+}
+.team-status-subtitle {
+  color: #718086;
+  font-size: 0.75rem;
+  margin: 5px 0 0;
+}
+.team-status-header-actions {
+  display: flex;
+  gap: 7px;
+}
+.team-status-icon-button {
+  align-items: center;
+  background: #fff;
+  border: 1px solid #dfe8e6;
+  border-radius: 8px;
+  color: #496168;
+  cursor: pointer;
+  display: inline-flex;
+  font-size: 1.2rem;
+  height: 34px;
+  justify-content: center;
+  line-height: 1;
+  padding: 0;
+  width: 34px;
+}
+.team-status-icon-button:hover,
+.team-status-icon-button:focus-visible {
+  background: #edf6f3;
+  border-color: #abd1c7;
+  color: #176656;
+}
+.team-status-icon-button:disabled {
+  cursor: wait;
+  opacity: 0.55;
+}
+.team-status-close {
+  font-size: 1.55rem;
+  font-weight: 300;
+}
+.team-status-filters {
+  display: flex;
+  flex: 0 0 auto;
+  gap: 7px;
+  overflow-x: auto;
+  padding: 14px 20px 12px;
+  scrollbar-width: thin;
+}
+.team-status-filter {
+  align-items: center;
+  background: #f7f9f9;
+  border: 1px solid #e4ebea;
+  border-radius: 8px;
+  color: #596b70;
+  cursor: pointer;
+  display: inline-flex;
+  flex: 0 0 auto;
+  font-size: 0.68rem;
+  font-weight: 650;
+  gap: 7px;
+  min-height: 34px;
+  padding: 5px 9px;
+  transition:
+    background 0.15s ease,
+    border-color 0.15s ease,
+    color 0.15s ease;
+}
+.team-status-filter strong {
+  align-items: center;
+  background: #e9efee;
+  border-radius: 999px;
+  display: inline-flex;
+  font-size: 0.62rem;
+  height: 19px;
+  justify-content: center;
+  min-width: 19px;
+  padding: 0 5px;
+}
+.team-status-filter[aria-pressed="true"] {
+  background: #e7f3ef;
+  border-color: #86bcae;
+  color: #1e6655;
+}
+.team-status-filter[aria-pressed="true"] strong {
+  background: #cfe8df;
+}
+.team-status-list {
+  min-height: 150px;
+  overflow: auto;
+  padding: 0 20px 16px;
+}
+.team-status-member {
+  align-items: center;
+  border-bottom: 1px solid #edf1f0;
+  display: flex;
+  gap: 12px;
+  min-height: 66px;
+  padding: 9px 2px;
+}
+.team-status-member:last-child {
+  border-bottom: 0;
+}
+.team-status-member-avatar {
+  align-items: center;
+  background: #e7f2ed;
+  border: 1px solid #d8e9e2;
+  border-radius: 50%;
+  color: #286a58;
+  display: inline-flex;
+  flex: 0 0 40px;
+  font-size: 1.15rem;
+  font-weight: 750;
+  height: 40px;
+  justify-content: center;
+  width: 40px;
+}
+.team-status-member-copy {
+  display: grid;
+  flex: 1 1 auto;
+  gap: 3px;
+  min-width: 0;
+}
+.team-status-member-name {
+  color: #24363d;
+  font-size: 0.82rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.team-status-member-role {
+  color: #7a898e;
+  font-size: 0.68rem;
+}
+.team-status-badge {
+  align-items: center;
+  background: #f0f3f2;
+  border-radius: 999px;
+  color: #68777a;
+  display: inline-flex;
+  flex: 0 0 auto;
+  font-size: 0.67rem;
+  font-weight: 650;
+  gap: 7px;
+  padding: 6px 9px;
+}
+.team-status-badge.status-working {
+  background: #e8f5ee;
+  color: #276c4d;
+}
+.team-status-badge.status-break {
+  background: #fff4e3;
+  color: #936020;
+}
+.team-status-badge.status-meeting {
+  background: #eaf2fc;
+  color: #365f91;
+}
+.team-status-empty {
+  color: #78878c;
+  font-size: 0.8rem;
+  margin: 0;
+  padding: 34px 12px;
+  text-align: center;
+}
+.team-status-dialog-footer {
+  border-top: 1px solid #e9efee;
+  color: #7b898d;
+  display: flex;
+  flex: 0 0 auto;
+  font-size: 0.67rem;
+  justify-content: flex-end;
+  padding: 10px 20px;
+}
+.profile-avatar-controls {
+  border-top: 1px solid #e7ebed;
+  display: grid;
+  gap: 10px;
+  margin-top: 5px;
+  padding-top: 14px;
+}
+.profile-avatar-label {
+  color: var(--ink);
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+.profile-avatar-heading {
+  align-items: center;
+  display: flex;
+  justify-content: space-between;
+}
+.profile-avatar-randomize {
+  align-items: center;
+  background: transparent;
+  border: 0;
+  border-radius: 6px;
+  color: #247b70;
+  cursor: pointer;
+  display: inline-flex;
+  font-size: 0.72rem;
+  font-weight: 700;
+  gap: 4px;
+  padding: 4px 6px;
+}
+.profile-avatar-randomize span {
+  font-size: 1rem;
+  line-height: 1;
+}
+.profile-avatar-randomize:hover,
+.profile-avatar-randomize:focus-visible {
+  background: #eaf5f2;
+  color: #155e56;
+}
+.profile-avatar-emoji-grid {
+  display: grid;
+  gap: 7px;
+  grid-template-columns: repeat(6, minmax(38px, 1fr));
+}
+.profile-avatar-emoji {
+  align-items: center;
+  aspect-ratio: 1;
+  background: #f5f8f7;
+  border: 1px solid #e0e9e8;
+  border-radius: 10px;
+  color: var(--ink);
+  cursor: pointer;
+  display: flex;
+  font-size: 1.2rem;
+  justify-content: center;
+  padding: 0;
+  position: relative;
+  transition:
+    background 0.16s ease,
+    border-color 0.16s ease,
+    box-shadow 0.16s ease,
+    transform 0.16s ease;
+}
+.profile-avatar-emoji:hover,
+.profile-avatar-emoji:focus-visible {
+  background: #eaf5f2;
+  border-color: #88bdb2;
+  transform: translateY(-1px);
+}
+.profile-avatar-emoji.is-selected {
+  background: #e3f3ee;
+  border: 2px solid #238071;
+  box-shadow: 0 0 0 2px rgba(35, 128, 113, 0.12);
+}
+.profile-avatar-emoji.is-selected::after {
+  align-items: center;
+  background: #238071;
+  border: 2px solid #fff;
+  border-radius: 50%;
+  color: #fff;
+  content: "✓";
+  display: flex;
+  font-family: sans-serif;
+  font-size: 8px;
+  font-weight: 800;
+  height: 13px;
+  justify-content: center;
+  line-height: 1;
+  position: absolute;
+  right: -4px;
+  top: -4px;
+  width: 13px;
+}
+.profile-avatar-emoji:disabled,
+.profile-avatar-action:disabled {
+  cursor: wait;
+  opacity: 0.55;
+}
+.profile-avatar-actions {
+  display: grid;
+  gap: 8px;
+  grid-template-columns: 1fr 1fr;
+}
+.profile-avatar-file-input {
+  display: none;
+}
+.profile-avatar-action {
+  background: #fff;
+  border: 1px solid #dce5e6;
+  border-radius: 9px;
+  color: #35515a;
+  cursor: pointer;
+  font-size: 0.78rem;
+  font-weight: 600;
+  min-height: 40px;
+}
+.profile-avatar-action:hover,
+.profile-avatar-action:focus-visible {
+  background: #f2f8f7;
+  border-color: #9acfc5;
+}
+.profile-avatar-status {
+  color: var(--muted);
+  font-size: 0.68rem;
+  min-height: 1em;
 }
 .profile-sign-out {
   border-color: #e1e7e8 !important;
@@ -1700,6 +2163,48 @@ body.sidebar-collapsed {
     transform: translateY(0);
   }
 }
+@keyframes avatar-pop {
+  0% {
+    transform: scale(0.76) rotate(-10deg);
+  }
+  65% {
+    transform: scale(1.12) rotate(4deg);
+  }
+  100% {
+    transform: scale(1) rotate(0);
+  }
+}
+@keyframes team-status-enter {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+@keyframes team-status-backdrop {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .team-status-dialog[open],
+  .team-status-dialog::backdrop {
+    animation: none;
+  }
+  .profile-avatar.is-changing {
+    animation: none;
+  }
+  .profile-avatar-emoji,
+  .profile-work-status-option {
+    transition: none;
+  }
+}
 @media (max-width: 760px) {
   body.has-app-sidebar,
   body.has-app-sidebar.sidebar-collapsed {
@@ -1713,6 +2218,22 @@ body.sidebar-collapsed {
     height: 72px;
     left: 0;
     padding: 0 12px;
+  }
+  .team-status-dialog-header {
+    padding: 18px 16px 15px;
+  }
+  .team-status-filters {
+    padding-left: 14px;
+    padding-right: 14px;
+  }
+  .team-status-list {
+    padding-left: 14px;
+    padding-right: 14px;
+  }
+  .team-status-badge {
+    font-size: 0.62rem;
+    gap: 5px;
+    padding: 5px 7px;
   }
   .navbar.app-sidebar,
   .navbar.app-sidebar.is-collapsed {

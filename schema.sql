@@ -691,6 +691,10 @@ CREATE TABLE public.users (
     created_at timestamp without time zone DEFAULT now(),
     first_name character varying(100) DEFAULT ''::character varying NOT NULL,
     last_name character varying(100) DEFAULT ''::character varying NOT NULL,
+    avatar_emoji character varying(16),
+    avatar_image bytea,
+    avatar_mime_type character varying(40),
+    work_status character varying(16) DEFAULT 'working'::character varying NOT NULL,
     is_protected boolean DEFAULT false NOT NULL,
     is_active boolean DEFAULT true NOT NULL,
     is_deleted boolean DEFAULT false NOT NULL
