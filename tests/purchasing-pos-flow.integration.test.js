@@ -606,6 +606,56 @@ test(
         },
       );
 
+      await t.test(
+        "stock movement report returns before/after balances and product/date filters",
+        async () => {
+          const allMovements = await managerApi(
+            `/api/stock-movements?product_id=${prod1}&limit=20`,
+          );
+          assert.equal(allMovements.status, 200);
+          assert.equal(allMovements.body.length, 4);
+
+          const chronologicalMovements = [...allMovements.body].reverse();
+          assert.deepEqual(
+            chronologicalMovements.map((movement) => [
+              Number(movement.previous_stock),
+              Number(movement.movement_delta),
+              Number(movement.current_stock),
+            ]),
+            [
+              [0, 10, 10],
+              [10, 15, 25],
+              [25, -18, 7],
+              [7, 18, 25],
+            ],
+          );
+
+          const movementDates = await pool.query(
+            `SELECT MIN(created_at)::date::text AS from_date,
+                    MAX(created_at)::date::text AS to_date
+             FROM stock_movements WHERE product_id = $1`,
+            [prod1],
+          );
+          const { from_date: fromDate, to_date: toDate } =
+            movementDates.rows[0];
+          const filteredMovements = await managerApi(
+            `/api/stock-movements?product_id=${prod1}&from_date=${fromDate}&to_date=${toDate}&limit=20`,
+          );
+          assert.equal(filteredMovements.status, 200);
+          assert.deepEqual(
+            filteredMovements.body.map((movement) => movement.movement_id),
+            allMovements.body.map((movement) => movement.movement_id),
+          );
+
+          const dayAfterToDate = new Date(`${toDate}T00:00:00.000Z`);
+          dayAfterToDate.setUTCDate(dayAfterToDate.getUTCDate() + 1);
+          const invalidDateRange = await managerApi(
+            `/api/stock-movements?from_date=${dayAfterToDate.toISOString().slice(0, 10)}&to_date=${toDate}`,
+          );
+          assert.equal(invalidDateRange.status, 400);
+        },
+      );
+
       // Verify no mismatch across fixture products
       const mismatches = await pool.query(
         `SELECT p.product_id, p.current_stock, COALESCE(SUM(l.quantity_remaining), 0) AS lot_sum

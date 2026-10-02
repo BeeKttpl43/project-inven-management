@@ -39,6 +39,7 @@ async function mockApi(
     requests.push({
       method,
       path: url.pathname,
+      url: url.href,
       body,
       contentType: request.headers()["content-type"] || "",
     });
@@ -142,6 +143,101 @@ test("authenticated sidebar branding uses the configured shop name", async ({
 
   await expect(page.locator(".shop-name-text")).toHaveText(shopName);
   await expect(page).toHaveTitle(`${shopName} | Purchasing`);
+});
+
+test("inventory dashboard filters stock movements and shows before and after balances", async ({
+  page,
+}) => {
+  const products = [
+    {
+      product_id: 101,
+      sku: "NB-101",
+      product_name: "Notebook",
+      current_stock: 10,
+      is_active: true,
+    },
+    {
+      product_id: 102,
+      sku: "PN-102",
+      product_name: "Pen",
+      current_stock: 10,
+      is_active: true,
+    },
+  ];
+  const movements = [
+    {
+      movement_id: 2,
+      movement_type: "OUT",
+      quantity: 2,
+      movement_delta: -2,
+      previous_stock: 12,
+      current_stock: 10,
+      created_at: "2026-10-02T04:00:00.000Z",
+      product_name: "Notebook",
+      product_id: 101,
+      sku: "NB-101",
+      username: "manager",
+      note: "ขายสินค้า",
+    },
+    {
+      movement_id: 1,
+      movement_type: "IN",
+      quantity: 5,
+      movement_delta: 5,
+      previous_stock: 7,
+      current_stock: 12,
+      created_at: "2026-10-01T04:00:00.000Z",
+      product_name: "Pen",
+      product_id: 102,
+      sku: "PN-102",
+      username: "admin",
+      note: "รับสินค้า",
+    },
+  ];
+  const requests = await mockApi(
+    page,
+    permissions({ can_manage_inventory: true }),
+    async ({ path, method, url }) => {
+      if (path === "/api/products" && method === "GET") {
+        return { body: products };
+      }
+      if (path === "/api/categories") return { body: [] };
+      if (path === "/api/stock-movements") {
+        const productId = url.searchParams.get("product_id");
+        return {
+          body: productId
+            ? movements.filter(
+                (movement) => String(movement.product_id) === productId,
+              )
+            : movements,
+        };
+      }
+      return undefined;
+    },
+  );
+
+  await page.goto("/index.html");
+  const rows = page.locator("#movement-list tr");
+  await expect(rows).toHaveCount(2);
+  await expect(rows.first()).toContainText("Notebook");
+  await expect(rows.first()).toContainText("12");
+  await expect(rows.first()).toContainText("-2");
+  await expect(rows.first()).toContainText("10");
+  await page.getByText("รายงานการเคลื่อนไหวสต็อก").click();
+  await page.locator("#movement-product-filter").selectOption("101");
+  await page.locator("#movement-from-date").fill("2026-10-01");
+  await page.locator("#movement-to-date").fill("2026-10-02");
+  await page.locator("#movement-filter-apply").click();
+  await expect(rows).toHaveCount(1);
+  await expect(rows.first()).toContainText("Notebook");
+
+  const filteredRequest = requests
+    .filter((request) => request.path === "/api/stock-movements")
+    .at(-1);
+  const filteredUrl = new URL(filteredRequest.url);
+  expect(filteredUrl.searchParams.get("product_id")).toBe("101");
+  expect(filteredUrl.searchParams.get("from_date")).toBe("2026-10-01");
+  expect(filteredUrl.searchParams.get("to_date")).toBe("2026-10-02");
 });
 
 test("profile menu saves an avatar color, uploads an image, and resets to initials", async ({

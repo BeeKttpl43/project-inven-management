@@ -466,16 +466,59 @@
 
       <details class="card mb-5 section-collapse">
         <summary class="section-summary card-header bg-white py-3">
-          <h5 class="mb-0">ประวัติการเคลื่อนไหวล่าสุด</h5>
+          <h5 class="mb-0">รายงานการเคลื่อนไหวสต็อก</h5>
           <span class="section-chevron">⌄</span>
         </summary>
-        <div class="section-toolbar">
-          <button
-            class="btn btn-sm btn-light border"
-            onclick="loadMovementHistory()"
-          >
-            รีเฟรช
-          </button>
+        <div class="section-toolbar stock-movement-toolbar">
+          <div class="stock-movement-filters">
+            <label for="movement-product-filter">
+              สินค้า
+              <select
+                id="movement-product-filter"
+                class="form-select form-select-sm"
+              >
+                <option value="">สินค้าทั้งหมด</option>
+              </select>
+            </label>
+            <label for="movement-from-date">
+              ตั้งแต่
+              <input
+                id="movement-from-date"
+                class="form-control form-control-sm"
+                type="date"
+              />
+            </label>
+            <label for="movement-to-date">
+              ถึง
+              <input
+                id="movement-to-date"
+                class="form-control form-control-sm"
+                type="date"
+              />
+            </label>
+          </div>
+          <div class="stock-movement-filter-actions">
+            <button
+              id="movement-filter-apply"
+              class="btn btn-sm btn-primary"
+              type="button"
+            >
+              ค้นหา
+            </button>
+            <button
+              id="movement-filter-reset"
+              class="btn btn-sm btn-light border"
+              type="button"
+            >
+              ล้างตัวกรอง
+            </button>
+          </div>
+          <small
+            id="movement-results-summary"
+            class="text-muted"
+            role="status"
+            aria-live="polite"
+          ></small>
         </div>
         <div class="card-body p-0 table-responsive">
           <table class="table align-middle mb-0">
@@ -484,7 +527,9 @@
                 <th>เวลา</th>
                 <th>สินค้า</th>
                 <th>ประเภท</th>
-                <th>จำนวน</th>
+                <th class="text-end">ยอดก่อน</th>
+                <th class="text-end">เปลี่ยนแปลง</th>
+                <th class="text-end">ยอดหลัง</th>
                 <th>ผู้ทำรายการ</th>
                 <th>หมายเหตุ</th>
               </tr>
@@ -694,6 +739,31 @@
         if (event.persisted) window.location.reload();
       });
 
+      function populateMovementProductFilter() {
+        const select = document.getElementById("movement-product-filter");
+        const selectedProduct = select.value;
+        select.replaceChildren(new Option("สินค้าทั้งหมด", ""));
+        [...globalProducts]
+          .sort((first, second) =>
+            String(first.product_name || "").localeCompare(
+              String(second.product_name || ""),
+              "th",
+            ),
+          )
+          .forEach((product) => {
+            const option = new Option(
+              `${product.product_name} (${product.sku || "ไม่มี SKU"})`,
+              String(product.product_id),
+            );
+            select.append(option);
+          });
+        if (
+          [...select.options].some((option) => option.value === selectedProduct)
+        ) {
+          select.value = selectedProduct;
+        }
+      }
+
       function loadProducts() {
         return fetch("/api/products?include_inactive=true", {
           cache: "no-store",
@@ -701,6 +771,7 @@
           .then((res) => res.json())
           .then((products) => {
             globalProducts = products;
+            populateMovementProductFilter();
             document.getElementById("dashboard-updated-at").textContent =
               `อัปเดตล่าสุด ${new Date().toLocaleTimeString("th-TH", {
                 hour: "2-digit",
@@ -1004,20 +1075,112 @@
       }
 
       function loadMovementHistory() {
-        return fetch("/api/stock-movements?limit=12")
-          .then((res) => res.json())
+        const params = new URLSearchParams({ limit: "5000" });
+        const productId = document.getElementById(
+          "movement-product-filter",
+        ).value;
+        const fromDate = document.getElementById("movement-from-date").value;
+        const toDate = document.getElementById("movement-to-date").value;
+        if (productId) params.set("product_id", productId);
+        if (fromDate) params.set("from_date", fromDate);
+        if (toDate) params.set("to_date", toDate);
+
+        const tbody = document.getElementById("movement-list");
+        const summary = document.getElementById("movement-results-summary");
+        summary.textContent = "กำลังโหลดรายการ...";
+        return fetch(`/api/stock-movements?${params}`, { cache: "no-store" })
+          .then((response) => {
+            if (!response.ok)
+              throw new Error("โหลดประวัติการเคลื่อนไหวไม่สำเร็จ");
+            return response.json();
+          })
           .then((movements) => {
-            document.getElementById("movement-list").innerHTML =
-              movements.length
-                ? movements
-                    .map(
-                      (movement) =>
-                        `<tr><td><small>${new Date(movement.created_at).toLocaleString("th-TH")}</small></td><td><strong>${movement.product_name || "ไม่พบสินค้า"}</strong><small class="d-block text-muted">${movement.sku || ""}</small></td><td><span class="movement-badge ${movement.movement_type === "IN" ? "movement-in" : "movement-out"}">${movement.movement_type === "IN" ? "รับเข้า" : "ขายออก"}</span></td><td>${movement.quantity}</td><td>${movement.username || "ระบบ"}</td><td>${movement.note || "-"}</td></tr>`,
-                    )
-                    .join("")
-                : '<tr><td colspan="6" class="text-center text-muted py-4">ยังไม่มีประวัติการเคลื่อนไหว</td></tr>';
+            tbody.replaceChildren();
+            summary.textContent = `${movements.length} รายการ`;
+            if (!movements.length) {
+              const row = document.createElement("tr");
+              const empty = document.createElement("td");
+              empty.colSpan = 8;
+              empty.className = "text-center text-muted py-4";
+              empty.textContent = "ไม่พบรายการในช่วงที่เลือก";
+              row.append(empty);
+              tbody.append(row);
+              return;
+            }
+
+            movements.forEach((movement) => {
+              const row = document.createElement("tr");
+              const timeCell = document.createElement("td");
+              const time = document.createElement("small");
+              time.textContent = new Date(movement.created_at).toLocaleString(
+                "th-TH",
+              );
+              timeCell.append(time);
+
+              const productCell = document.createElement("td");
+              const productName = document.createElement("strong");
+              productName.textContent = movement.product_name || "ไม่พบสินค้า";
+              const sku = document.createElement("small");
+              sku.className = "d-block text-muted";
+              sku.textContent = movement.sku || "";
+              productCell.append(productName, sku);
+
+              const typeCell = document.createElement("td");
+              const typeBadge = document.createElement("span");
+              typeBadge.className = `movement-badge ${movement.movement_type === "IN" ? "movement-in" : "movement-out"}`;
+              typeBadge.textContent =
+                movement.movement_type === "IN" ? "รับเข้า" : "ตัดออก";
+              typeCell.append(typeBadge);
+
+              const previousCell = document.createElement("td");
+              previousCell.className = "text-end";
+              previousCell.textContent = Number(
+                movement.previous_stock,
+              ).toLocaleString("th-TH");
+              const changeCell = document.createElement("td");
+              changeCell.className = `text-end fw-semibold ${Number(movement.movement_delta) >= 0 ? "text-success" : "text-danger"}`;
+              const change = Number(movement.movement_delta);
+              changeCell.textContent = `${change > 0 ? "+" : ""}${change.toLocaleString("th-TH")}`;
+              const currentCell = document.createElement("td");
+              currentCell.className = "text-end fw-semibold";
+              currentCell.textContent = Number(
+                movement.current_stock,
+              ).toLocaleString("th-TH");
+
+              const userCell = document.createElement("td");
+              userCell.textContent = movement.username || "ระบบ";
+              const noteCell = document.createElement("td");
+              noteCell.textContent = movement.note || "-";
+              row.append(
+                timeCell,
+                productCell,
+                typeCell,
+                previousCell,
+                changeCell,
+                currentCell,
+                userCell,
+                noteCell,
+              );
+              tbody.append(row);
+            });
+          })
+          .catch((error) => {
+            summary.textContent = error.message;
+            tbody.replaceChildren();
           });
       }
+
+      document
+        .getElementById("movement-filter-apply")
+        .addEventListener("click", loadMovementHistory);
+      document
+        .getElementById("movement-filter-reset")
+        .addEventListener("click", () => {
+          document.getElementById("movement-product-filter").value = "";
+          document.getElementById("movement-from-date").value = "";
+          document.getElementById("movement-to-date").value = "";
+          loadMovementHistory();
+        });
 
       function checkLowStock(products) {
         const lowStockItems = products

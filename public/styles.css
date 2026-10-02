@@ -2337,6 +2337,23 @@ body.sidebar-collapsed {
   .notification-panel {
     right: 0;
   }
+  .stock-movement-toolbar {
+    align-items: stretch;
+  }
+  .stock-movement-filters {
+    align-items: stretch;
+    flex-basis: 100%;
+  }
+  .stock-movement-filters label {
+    flex: 1 1 145px;
+  }
+  #movement-product-filter {
+    min-width: 0;
+    width: 100%;
+  }
+  .stock-movement-filter-actions {
+    justify-content: flex-end;
+  }
 }
 .nav-count-badge {
   background: linear-gradient(135deg, #f59e0b, #f97316);
@@ -4359,6 +4376,57 @@ body.pos-receipt-open {
   display: flex;
   justify-content: flex-end;
   padding: 12px 14px 0;
+}
+.stock-movement-toolbar {
+  align-items: flex-end;
+  flex-wrap: wrap;
+  gap: 12px 18px;
+  justify-content: space-between;
+  padding: 14px 16px 10px;
+}
+.stock-movement-filters {
+  align-items: flex-end;
+  display: flex;
+  flex: 1 1 580px;
+  flex-wrap: wrap;
+  gap: 10px 14px;
+}
+.stock-movement-filters label {
+  color: #64747a;
+  display: grid;
+  font-size: 0.68rem;
+  font-weight: 650;
+  gap: 4px;
+}
+#movement-product-filter {
+  min-width: 220px;
+}
+#movement-from-date,
+#movement-to-date {
+  min-width: 145px;
+}
+.stock-movement-filter-actions {
+  align-items: center;
+  display: flex;
+  flex: 0 0 auto;
+  gap: 7px;
+}
+#movement-results-summary {
+  flex: 0 0 100%;
+  font-size: 0.67rem;
+  min-height: 1em;
+  text-align: right;
+}
+#movement-list td {
+  vertical-align: middle;
+}
+#movement-list td:nth-child(2) {
+  min-width: 180px;
+}
+#movement-list td:last-child {
+  max-width: 320px;
+  min-width: 180px;
+  overflow-wrap: anywhere;
 }
 .category-chip:hover,
 .movement-badge:hover,

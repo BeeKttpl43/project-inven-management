@@ -519,7 +519,7 @@ async function writeAuditLog(
   );
 }
 
-async function reconcileProductStock(client, productId) {
+async function reconcileProductStock(client, productId, userId = null) {
   const product = await client.query(
     `SELECT product_id, product_name, current_stock
      FROM products WHERE product_id = $1 FOR UPDATE`,
@@ -546,8 +546,23 @@ async function reconcileProductStock(client, productId) {
       "UPDATE products SET current_stock = $1 WHERE product_id = $2",
       [result.lotStock, productId],
     );
+    const stockDifference =
+      Number(result.lotStock) - Number(result.currentStock);
+    await client.query(
+      `INSERT INTO stock_movements
+       (product_id, movement_type, quantity, reference_no, note, user_id)
+       VALUES ($1, $2, $3, $4, $5, $6)`,
+      [
+        productId,
+        stockDifference > 0 ? "IN" : "OUT",
+        Math.abs(stockDifference),
+        `RECONCILE-${productId}-${Date.now()}`,
+        "ปรับยอดให้ตรงกับจำนวนคงเหลือในล็อต FIFO",
+        userId,
+      ],
+    );
     await writeAuditLog(client, {
-      userId: null,
+      userId,
       action: "stock.reconciled",
       entityType: "product",
       entityId: productId,
@@ -1355,7 +1370,11 @@ app.put("/api/products/:id", requireLogin, requireManager, async (req, res) => {
         .status(409)
         .json({ message: "สินค้านี้ถูกลบออกจากแคตตาล็อกแล้ว" });
     }
-    const reconciled = await reconcileProductStock(client, id);
+    const reconciled = await reconcileProductStock(
+      client,
+      id,
+      req.session.user.id,
+    );
     const effectivePreviousStock =
       reconciled.found && reconciled.mismatch
         ? reconciled.lotStock
@@ -1664,7 +1683,11 @@ app.post(
           "ข้อมูลหรือประวัติสินค้ามีการเปลี่ยนแปลง กรุณาส่งคำขอลบใหม่",
         );
       }
-      await reconcileProductStock(client, deletion.product_id);
+      await reconcileProductStock(
+        client,
+        deletion.product_id,
+        req.session.user.id,
+      );
       const remainingStock = await client.query(
         `SELECT current_stock FROM products WHERE product_id = $1`,
         [deletion.product_id],
@@ -2845,7 +2868,7 @@ app.patch(
         await client.query("ROLLBACK");
         return res.status(404).json({ message: "ไม่พบสินค้า" });
       }
-      await reconcileProductStock(client, id);
+      await reconcileProductStock(client, id, req.session.user.id);
       const result = await client.query(
         "UPDATE products SET current_stock = current_stock + $1 WHERE product_id = $2 RETURNING *",
         [addStock, id],
@@ -3307,7 +3330,11 @@ app.post(
           [newReceivedTotal, req.params.id, item.product_id],
         );
 
-        await reconcileProductStock(client, item.product_id);
+        await reconcileProductStock(
+          client,
+          item.product_id,
+          req.session.user.id,
+        );
         await client.query(
           "UPDATE products SET current_stock = current_stock + $1, cost_price = $2 WHERE product_id = $3",
           [receiveQuantity, landedUnitCost, item.product_id],
@@ -3608,7 +3635,11 @@ app.post("/api/checkout", requireLogin, requirePos, async (req, res) => {
       if (result.rows.length === 0) {
         throw new Error(`ไม่พบสินค้า ID ${productId}`);
       }
-      const reconciled = await reconcileProductStock(client, productId);
+      const reconciled = await reconcileProductStock(
+        client,
+        productId,
+        req.session.user.id,
+      );
       if (reconciled.found && reconciled.mismatch) {
         result.rows[0].current_stock = reconciled.lotStock;
       }
@@ -3788,7 +3819,11 @@ app.post(
         [req.params.id],
       );
       for (const item of saleItems.rows) {
-        await reconcileProductStock(client, item.product_id);
+        await reconcileProductStock(
+          client,
+          item.product_id,
+          req.session.user.id,
+        );
       }
       const itemById = new Map(
         saleItems.rows.map((item) => [item.item_id, item]),
@@ -4164,7 +4199,11 @@ app.post(
         [req.params.id],
       );
       for (const item of items.rows) {
-        await reconcileProductStock(client, item.product_id);
+        await reconcileProductStock(
+          client,
+          item.product_id,
+          req.session.user.id,
+        );
         await client.query(
           "UPDATE products SET current_stock = current_stock + $1 WHERE product_id = $2",
           [item.quantity, item.product_id],
@@ -4811,16 +4850,100 @@ app.get(
 );
 
 app.get("/api/stock-movements", requireLogin, async (req, res) => {
-  const limit = Math.min(Math.max(Number(req.query.limit) || 20, 1), 100);
+  const requestedLimit = Number(req.query.limit);
+  const limit =
+    Number.isSafeInteger(requestedLimit) && requestedLimit > 0
+      ? Math.min(requestedLimit, 5000)
+      : 500;
+  const productId = String(req.query.product_id || "").trim();
+  const fromDate = String(req.query.from_date || "").trim();
+  const toDate = String(req.query.to_date || "").trim();
+  const isValidDate = (value) => {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+    const parsed = new Date(`${value}T00:00:00.000Z`);
+    return (
+      !Number.isNaN(parsed.getTime()) &&
+      parsed.toISOString().slice(0, 10) === value
+    );
+  };
+  if (
+    productId &&
+    (!/^\d+$/.test(productId) ||
+      !Number.isSafeInteger(Number(productId)) ||
+      Number(productId) < 1)
+  ) {
+    return res.status(400).json({ message: "รหัสสินค้าไม่ถูกต้อง" });
+  }
+  if (
+    (fromDate && !isValidDate(fromDate)) ||
+    (toDate && !isValidDate(toDate)) ||
+    (fromDate && toDate && fromDate > toDate)
+  ) {
+    return res.status(400).json({ message: "ช่วงวันที่ไม่ถูกต้อง" });
+  }
   try {
+    const values = [];
+    const filters = [];
+    if (productId) {
+      values.push(Number(productId));
+      filters.push(`product_id = $${values.length}`);
+    }
+    if (fromDate) {
+      values.push(fromDate);
+      filters.push(`created_at >= $${values.length}::date`);
+    }
+    if (toDate) {
+      values.push(toDate);
+      filters.push(`created_at < $${values.length}::date + INTERVAL '1 day'`);
+    }
+    values.push(limit);
     const result = await pool.query(
-      `SELECT m.movement_id, m.movement_type, m.quantity, m.reference_no,
-              m.note, m.created_at, p.product_name, p.sku, u.username
-       FROM stock_movements m
-       LEFT JOIN products p ON p.product_id = m.product_id
-       LEFT JOIN users u ON u.user_id = m.user_id
-       ORDER BY m.created_at DESC, m.movement_id DESC LIMIT $1`,
-      [limit],
+      `WITH movement_deltas AS (
+         SELECT m.movement_id, m.product_id, m.movement_type, m.quantity,
+                CASE m.movement_type
+                  WHEN 'IN' THEN m.quantity
+                  WHEN 'OUT' THEN -m.quantity
+                  ELSE 0
+                END AS movement_delta,
+                m.reference_no, m.note, m.created_at, p.product_name, p.sku,
+                p.current_stock, u.username,
+                SUM(CASE m.movement_type
+                      WHEN 'IN' THEN m.quantity
+                      WHEN 'OUT' THEN -m.quantity
+                      ELSE 0
+                    END) OVER (
+                      PARTITION BY m.product_id
+                    ) AS total_delta,
+                COALESCE(
+                  SUM(CASE m.movement_type
+                        WHEN 'IN' THEN m.quantity
+                        WHEN 'OUT' THEN -m.quantity
+                        ELSE 0
+                      END) OVER (
+                        PARTITION BY m.product_id
+                        ORDER BY m.created_at, m.movement_id
+                        ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING
+                      ),
+                  0
+                ) AS preceding_delta
+         FROM stock_movements m
+         JOIN products p ON p.product_id = m.product_id
+         LEFT JOIN users u ON u.user_id = m.user_id
+       ), movement_balances AS (
+         SELECT *,
+                current_stock - total_delta + preceding_delta AS previous_stock,
+                current_stock - total_delta + preceding_delta + movement_delta
+                  AS new_stock
+         FROM movement_deltas
+       )
+       SELECT movement_id, movement_type, quantity, movement_delta,
+              previous_stock, new_stock AS current_stock,
+              reference_no, note, created_at, product_name, sku, username
+       FROM movement_balances
+       ${filters.length ? `WHERE ${filters.join(" AND ")}` : ""}
+       ORDER BY created_at DESC, movement_id DESC
+       LIMIT $${values.length}`,
+      values,
     );
     res.json(result.rows);
   } catch (err) {
