@@ -545,6 +545,7 @@
       let globalProducts = [];
       let globalCategories = [];
       let canViewInventoryValue = false;
+      let dashboardStockFilter = "";
 
       fetch("/api/me")
         .then((res) => res.json())
@@ -806,9 +807,15 @@
                             Number(p.reorder_point ?? 10)
                           ? "ถึงจุดสั่งซื้อ"
                           : "ปกติ";
+                    const stockFilter =
+                      stockLevel === "success"
+                        ? "healthy"
+                        : stockLevel === "warning"
+                          ? "low"
+                          : "out";
 
                     return `
-              <tr data-search="${p.sku} ${p.product_name}" data-category="${p.category_id || ""}" class="product-row stock-status-${stockLevel}">
+              <tr data-search="${p.sku} ${p.product_name}" data-category="${p.category_id || ""}" data-stock-status="${stockFilter}" class="product-row stock-status-${stockLevel}">
                 <td><span class="product-sku">${p.sku}</span></td>
                 <td>
                   <div class="product-name-block">
@@ -917,7 +924,7 @@
         document.getElementById("stock-health-panel").innerHTML = statusRows
           .map(
             (row) => `
-            <div class="insight-row">
+            <div class="insight-row${dashboardStockFilter === row.tone ? " is-filtered" : ""}" data-stock-filter="${row.tone}" role="button" tabindex="0" aria-pressed="${dashboardStockFilter === row.tone}" aria-label="กรองสินค้า${row.label}">
               <div class="d-flex justify-content-between gap-3 mb-2">
                 <span><i class="insight-dot ${row.tone}"></i>${row.label}</span>
                 <strong>${row.value} รายการ</strong>
@@ -927,6 +934,24 @@
           `,
           )
           .join("");
+        document
+          .querySelectorAll(".insight-row[data-stock-filter]")
+          .forEach((row) => {
+            const applyFilter = () => {
+              dashboardStockFilter =
+                dashboardStockFilter === row.dataset.stockFilter
+                  ? ""
+                  : row.dataset.stockFilter;
+              renderDashboardInsights(products);
+              filterProducts();
+            };
+            row.addEventListener("click", applyFilter);
+            row.addEventListener("keydown", (event) => {
+              if (event.key !== "Enter" && event.key !== " ") return;
+              event.preventDefault();
+              applyFilter();
+            });
+          });
 
         const categoryCounts = products.reduce((counts, product) => {
           const name = product.category_name || "ทั่วไป";
@@ -968,7 +993,10 @@
           const matchesText = row.dataset.search.toLowerCase().includes(query);
           const matchesCategory =
             !category || row.dataset.category === category;
-          const isVisible = matchesText && matchesCategory;
+          const matchesStock =
+            !dashboardStockFilter ||
+            row.dataset.stockStatus === dashboardStockFilter;
+          const isVisible = matchesText && matchesCategory && matchesStock;
           row.style.display = isVisible ? "" : "none";
           if (isVisible) visibleCount += 1;
         });
@@ -978,11 +1006,11 @@
         if (emptyRow) {
           emptyRow.style.display = visibleCount === 0 ? "" : "none";
           emptyRow.querySelector("strong").textContent =
-            query || category
+            query || category || dashboardStockFilter
               ? "ไม่พบสินค้าที่ตรงกับเงื่อนไข"
               : "ยังไม่มีสินค้าในคลัง";
           emptyRow.querySelector("small").textContent =
-            query || category
+            query || category || dashboardStockFilter
               ? "ลองเปลี่ยนคำค้นหาหรือเลือกหมวดหมู่อื่น"
               : "เพิ่มสินค้าใหม่จากหน้า Purchasing เพื่อเริ่มจัดการสต็อก";
           emptyRow

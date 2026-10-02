@@ -1282,6 +1282,10 @@
       .then((session) => {
         applyPermissions(session);
         if (!session?.loggedIn) return;
+        if (String(session.user?.role || "").toLowerCase() === "cashier") {
+          brand.href = "/pos.html";
+          brand.setAttribute("aria-label", "กลับไปหน้าขายหน้าร้าน");
+        }
         const sendPresenceHeartbeat = () => {
           fetch("/api/me/presence", {
             method: "POST",

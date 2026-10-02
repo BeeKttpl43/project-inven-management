@@ -199,7 +199,9 @@
             <thead class="table-light">
               <tr>
                 <th>สินค้า</th>
+                <th class="text-end">ระบบ / ล็อต</th>
                 <th style="width: 180px">ยอดที่นับได้</th>
+                <th>ส่วนต่างจากล็อต</th>
                 <th style="min-width: 220px">หมายเหตุเมื่อมีส่วนต่าง</th>
                 <th>สถานะ</th>
               </tr>
@@ -225,6 +227,12 @@
             >
               0%
             </progress>
+            <small
+              id="stocktake-variance-summary"
+              class="stocktake-variance-summary"
+              aria-live="polite"
+              >ส่วนต่างจะสรุปหลังเริ่มนับ</small
+            >
           </div>
           <div class="stocktake-action-buttons">
             <div class="d-flex gap-2">
@@ -311,14 +319,24 @@
             ></small>
             <h2 id="stocktake-history-dialog-title" class="h5 mb-0"></h2>
           </div>
-          <button
-            class="btn btn-light border"
-            type="button"
-            aria-label="ปิดรายละเอียดประวัติ"
-            onclick="closeStocktakeHistoryDetails()"
-          >
-            ปิด
-          </button>
+          <div class="stocktake-history-dialog-actions">
+            <button
+              id="print-stocktake-history"
+              class="btn btn-primary"
+              type="button"
+              onclick="printStocktakeHistoryReport()"
+            >
+              พิมพ์รายงาน
+            </button>
+            <button
+              class="btn btn-light border"
+              type="button"
+              aria-label="ปิดรายละเอียดประวัติ"
+              onclick="closeStocktakeHistoryDetails()"
+            >
+              ปิด
+            </button>
+          </div>
         </header>
         <div class="stocktake-history-dialog-body">
           <p
@@ -360,6 +378,7 @@
       let lastSessionSignature;
       let draftSaveTimer = null;
       let draftSavePromise = null;
+      let stocktakeHistoryReport = null;
 
       async function checkAuth() {
         const response = await fetch("/api/me", { cache: "no-store" });
@@ -666,6 +685,10 @@
         }
         const dialog = document.getElementById("stocktake-history-dialog");
         const session = result.session;
+        stocktakeHistoryReport = {
+          session,
+          items: Array.isArray(result.items) ? result.items : [],
+        };
         const statusLabels = {
           approved: "อนุมัติแล้ว",
           rejected: "ไม่อนุมัติ",
@@ -681,7 +704,7 @@
           `ผู้สร้างรอบ ${session.created_by || "-"} · ผู้ส่ง ${session.submitted_by || "-"} · ผู้อนุมัติ ${session.decided_by || "-"}${session.decision_note ? ` · หมายเหตุ: ${session.decision_note}` : ""}`;
         const body = document.getElementById("stocktake-history-dialog-items");
         body.replaceChildren();
-        for (const item of result.items) {
+        for (const item of stocktakeHistoryReport.items) {
           const itemRow = document.createElement("tr");
           const delta =
             item.difference === null ? null : Number(item.difference);
@@ -700,7 +723,7 @@
           }
           body.append(itemRow);
         }
-        if (!result.items.length) {
+        if (!stocktakeHistoryReport.items.length) {
           const row = document.createElement("tr");
           const empty = document.createElement("td");
           empty.colSpan = 6;
@@ -714,6 +737,248 @@
 
       function closeStocktakeHistoryDetails() {
         document.getElementById("stocktake-history-dialog").close();
+      }
+
+      async function printStocktakeHistoryReport() {
+        if (!stocktakeHistoryReport) return;
+        const printWindow = window.open("", "_blank");
+        if (!printWindow) {
+          return showToast("อนุญาต pop-up เพื่อเปิดรายงานสำหรับพิมพ์", "error");
+        }
+        printWindow.opener = null;
+
+        let shop = {
+          shop_name: "ALLin shop",
+          tax_id: "",
+          address: "",
+          phone: "",
+        };
+        try {
+          const settingsResponse = await fetch("/api/settings", {
+            cache: "no-store",
+          });
+          if (settingsResponse.ok) {
+            shop = { ...shop, ...(await settingsResponse.json()) };
+          }
+        } catch {}
+
+        const escapeHtml = (value) =>
+          String(value ?? "-").replace(/[&<>"']/g, (character) => {
+            const entities = {
+              "&": "&amp;",
+              "<": "&lt;",
+              ">": "&gt;",
+              '"': "&quot;",
+              "'": "&#39;",
+            };
+            return entities[character];
+          });
+        const formatDate = (value) =>
+          value ? new Date(value).toLocaleString("th-TH") : "-";
+        const { session, items } = stocktakeHistoryReport;
+        const statusLabels = {
+          approved: "อนุมัติแล้ว",
+          rejected: "ไม่อนุมัติ",
+          cancelled: "ยกเลิก",
+        };
+        const statusClass =
+          {
+            approved: "approved",
+            rejected: "rejected",
+            cancelled: "cancelled",
+          }[session.status] || "other";
+        const requiredItems = items.filter((item) => item.is_required);
+        const countedItems = requiredItems.filter(
+          (item) => item.counted_stock !== null,
+        );
+        const varianceItems = countedItems.filter(
+          (item) => Number(item.difference || 0) !== 0,
+        );
+        const addedUnits = varianceItems.reduce(
+          (sum, item) => sum + Math.max(0, Number(item.difference || 0)),
+          0,
+        );
+        const removedUnits = varianceItems.reduce(
+          (sum, item) => sum + Math.max(0, -Number(item.difference || 0)),
+          0,
+        );
+        const itemRows = items
+          .map((item, index) => {
+            const difference =
+              item.difference === null ? null : Number(item.difference);
+            const differenceClass =
+              difference === null || difference === 0
+                ? "difference-even"
+                : difference > 0
+                  ? "difference-up"
+                  : "difference-down";
+            const differenceText =
+              difference === null
+                ? "-"
+                : `${difference > 0 ? "+" : ""}${difference.toLocaleString("th-TH")}`;
+            return `<tr class="${differenceClass}">
+              <td class="row-number">${index + 1}</td>
+              <td><strong>${escapeHtml(item.sku)}</strong></td>
+              <td>${escapeHtml(item.product_name)}${item.is_required ? "" : '<small class="subline">ไม่ต้องนับรายการนี้</small>'}</td>
+              <td class="number">${Number(item.previous_stock || 0).toLocaleString("th-TH")}</td>
+              <td class="number">${Number(item.lot_stock || 0).toLocaleString("th-TH")}</td>
+              <td class="number">${item.counted_stock === null ? "-" : Number(item.counted_stock).toLocaleString("th-TH")}</td>
+              <td class="number difference">${differenceText}</td>
+              <td>${escapeHtml(item.note || item.recount_reason || "-")}</td>
+            </tr>`;
+          })
+          .join("");
+        const reportHtml = `<!doctype html>
+          <html lang="th">
+          <head>
+            <meta charset="utf-8">
+            <meta name="viewport" content="width=device-width, initial-scale=1">
+            <title>รายงานตรวจนับ · ${escapeHtml(session.title)}</title>
+            <style>
+              @page { size: A4 landscape; margin: 8mm; }
+              * { box-sizing: border-box; }
+              body { color: #26363d; font: 12px/1.5 "Noto Sans Thai", Tahoma, sans-serif; margin: 0; }
+              .report { margin: 0 auto; max-width: 1100px; }
+              .report-header { align-items: center; border-bottom: 2px solid #176875; display: flex; justify-content: space-between; padding-bottom: 14px; }
+              .brand { align-items: center; display: flex; gap: 12px; min-width: 0; }
+              .brand img { height: 48px; object-fit: contain; width: 48px; }
+              .brand-name { color: #17414b; font-size: 17px; font-weight: 800; }
+              .brand-detail { color: #687980; font-size: 10px; }
+              .doc-code { border: 1px solid #dce6e7; border-radius: 8px; padding: 8px 12px; text-align: right; }
+              .doc-code small { color: #718087; display: block; }
+              .doc-code strong { color: #17414b; font-size: 13px; }
+              .title-row { align-items: flex-end; display: flex; justify-content: space-between; margin: 18px 0 12px; }
+              .eyebrow { color: #168276; font-size: 10px; font-weight: 800; letter-spacing: .08em; }
+              h1 { color: #172d35; font-size: 22px; margin: 3px 0; }
+              .subtitle { color: #687980; font-size: 13px; }
+              .status { border-radius: 99px; font-size: 11px; font-weight: 800; padding: 5px 10px; }
+              .status.approved { background: #e5f4eb; color: #267146; }
+              .status.rejected { background: #fff0ec; color: #a74432; }
+              .status.cancelled, .status.other { background: #edf1f2; color: #5b6d73; }
+              .meta-grid { border: 1px solid #e3eaeb; border-radius: 9px; display: grid; grid-template-columns: repeat(4, 1fr); margin-bottom: 12px; }
+              .meta { min-height: 49px; padding: 8px 10px; }
+              .meta + .meta { border-left: 1px solid #e3eaeb; }
+              .meta small { color: #718087; display: block; font-size: 9px; }
+              .meta strong { color: #26363d; font-size: 11px; }
+              .summary-grid { display: grid; gap: 8px; grid-template-columns: repeat(4, 1fr); margin-bottom: 15px; }
+              .summary { background: #f4f8f8; border-left: 3px solid #258578; border-radius: 5px; padding: 8px 10px; }
+              .summary small { color: #718087; display: block; font-size: 9px; }
+              .summary strong { color: #173e47; font-size: 15px; }
+              table { border-collapse: collapse; table-layout: fixed; width: 100%; }
+              thead { display: table-header-group; }
+              th { background: #eaf1f2; color: #435961; font-size: 9px; font-weight: 800; padding: 8px 6px; text-align: left; }
+              td { border-bottom: 1px solid #e5ebec; padding: 7px 6px; vertical-align: top; }
+              tr { break-inside: avoid; }
+              tbody tr:nth-child(even) { background: #f8fafb; }
+              .row-number { color: #718087; text-align: center; width: 30px; }
+              th:nth-child(2) { width: 82px; }
+              th:nth-child(3) { width: 22%; }
+              th:nth-child(4), th:nth-child(5), th:nth-child(6), th:nth-child(7) { text-align: right; width: 75px; }
+              th:nth-child(8) { width: 20%; }
+              .number { font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
+              .difference-up .difference { color: #97620f; font-weight: 800; }
+              .difference-down .difference { color: #a74432; font-weight: 800; }
+              .difference-even .difference { color: #28714f; }
+              .subline { color: #79878c; display: block; font-size: 9px; }
+              .decision-note { background: #fff9eb; border: 1px solid #f1e3c0; border-radius: 6px; margin-top: 12px; padding: 8px 10px; }
+              .signatures { break-inside: avoid; display: grid; gap: 28px; grid-template-columns: repeat(3, 1fr); margin-top: 34px; }
+              .signature { border-top: 1px solid #9eaaad; padding-top: 7px; text-align: center; }
+              .signature small { color: #67777d; display: block; }
+              .footer { border-top: 1px solid #e5ebec; color: #889397; display: flex; justify-content: space-between; margin-top: 22px; padding-top: 7px; font-size: 9px; }
+              @media screen { body { background: #e9eff0; padding: 24px; } .report { background: #fff; box-shadow: 0 8px 30px #132f381a; padding: 24px; } }
+              @media print {
+                body { font-size: 10px; line-height: 1.32; }
+                .report { max-width: none; }
+                .report-header { padding-bottom: 7px; }
+                .brand { gap: 8px; }
+                .brand img { height: 36px; width: 36px; }
+                .brand-name { font-size: 14px; }
+                .brand-detail { font-size: 8px; }
+                .doc-code { padding: 5px 8px; }
+                .title-row { margin: 8px 0 7px; }
+                h1 { font-size: 18px; margin: 1px 0; }
+                .subtitle { font-size: 10px; }
+                .status { font-size: 9px; padding: 3px 8px; }
+                .meta-grid { margin-bottom: 7px; }
+                .meta { min-height: 38px; padding: 5px 7px; }
+                .meta small { font-size: 8px; }
+                .meta strong { font-size: 9px; }
+                .summary-grid { gap: 5px; margin-bottom: 8px; }
+                .summary { padding: 5px 7px; }
+                .summary small { font-size: 8px; }
+                .summary strong { font-size: 12px; }
+                th { font-size: 8px; padding: 5px 4px; }
+                td { font-size: 9px; line-height: 1.25; padding: 4px; }
+                .subline { font-size: 8px; }
+                .decision-note { margin-top: 7px; padding: 5px 8px; }
+                .signatures { gap: 20px; margin-top: 17px; }
+                .signature { padding-top: 5px; }
+                .footer { margin-top: 12px; padding-top: 5px; }
+              }
+            </style>
+          </head>
+          <body>
+            <main class="report">
+              <header class="report-header">
+                <div class="brand">
+                  <img src="/logo.png" alt="">
+                  <div>
+                    <div class="brand-name">${escapeHtml(shop.shop_name || "ALLin shop")}</div>
+                    <div class="brand-detail">${escapeHtml(shop.address || "ระบบบริหารจัดการคลังสินค้า")}${shop.phone ? ` · ${escapeHtml(shop.phone)}` : ""}${shop.tax_id ? ` · เลขผู้เสียภาษี ${escapeHtml(shop.tax_id)}` : ""}</div>
+                  </div>
+                </div>
+                <div class="doc-code"><small>เลขที่เอกสาร</small><strong>ST-${escapeHtml(session.session_id)}</strong></div>
+              </header>
+              <section class="title-row">
+                <div><div class="eyebrow">INVENTORY CONTROL · STOCKTAKE</div><h1>รายงานผลการตรวจนับสต็อก</h1><div class="subtitle">${escapeHtml(session.title)}</div></div>
+                <span class="status ${statusClass}">${escapeHtml(statusLabels[session.status] || session.status)}</span>
+              </section>
+              <section class="meta-grid">
+                <div class="meta"><small>วันที่สร้างรอบ</small><strong>${escapeHtml(formatDate(session.created_at))}</strong></div>
+                <div class="meta"><small>วันที่ส่งตรวจ</small><strong>${escapeHtml(formatDate(session.submitted_at))}</strong></div>
+                <div class="meta"><small>ผู้สร้าง / ผู้ตรวจนับ</small><strong>${escapeHtml(session.created_by || "-")} / ${escapeHtml(session.submitted_by || "-")}</strong></div>
+                <div class="meta"><small>ผู้อนุมัติ / วันที่ดำเนินการ</small><strong>${escapeHtml(session.decided_by || "-")} · ${escapeHtml(formatDate(session.decided_at))}</strong></div>
+              </section>
+              <section class="summary-grid">
+                <div class="summary"><small>รายการที่ต้องนับ</small><strong>${requiredItems.length}</strong></div>
+                <div class="summary"><small>นับแล้ว</small><strong>${countedItems.length} / ${requiredItems.length}</strong></div>
+                <div class="summary"><small>รายการมีส่วนต่าง</small><strong>${varianceItems.length}</strong></div>
+                <div class="summary"><small>หน่วยเพิ่ม / หน่วยลด</small><strong>+${addedUnits.toLocaleString("th-TH")} / −${removedUnits.toLocaleString("th-TH")}</strong></div>
+              </section>
+              <table>
+                <thead><tr><th>#</th><th>SKU</th><th>สินค้า</th><th>ยอดระบบ</th><th>ยอดล็อต</th><th>ยอดนับ</th><th>ส่วนต่าง</th><th>หมายเหตุ</th></tr></thead>
+                <tbody>${itemRows || '<tr><td colspan="8" style="text-align:center;padding:24px">ไม่มีรายการสินค้า</td></tr>'}</tbody>
+              </table>
+              ${session.decision_note ? `<div class="decision-note"><strong>หมายเหตุการพิจารณา:</strong> ${escapeHtml(session.decision_note)}</div>` : ""}
+              <section class="signatures">
+                <div class="signature"><small>ผู้ตรวจนับ / ผู้ส่งผล</small><strong>${escapeHtml(session.submitted_by || session.created_by || "")}</strong></div>
+                <div class="signature"><small>ผู้ตรวจสอบ</small><strong> </strong></div>
+                <div class="signature"><small>ผู้อนุมัติ</small><strong>${escapeHtml(session.decided_by || "")}</strong></div>
+              </section>
+              <footer class="footer"><span>${escapeHtml(shop.shop_name || "ALLin shop")} · รายงานตรวจนับภายใน</span><span>พิมพ์เมื่อ ${escapeHtml(new Date().toLocaleString("th-TH"))}</span></footer>
+            </main>
+          </body>
+          </html>`;
+
+        printWindow.addEventListener(
+          "load",
+          async () => {
+            const images = [...printWindow.document.images];
+            await Promise.all(
+              images.map((image) =>
+                image.decode
+                  ? image.decode().catch(() => {})
+                  : Promise.resolve(),
+              ),
+            );
+            printWindow.focus();
+            printWindow.print();
+          },
+          { once: true },
+        );
+        printWindow.document.open();
+        printWindow.document.write(reportHtml);
+        printWindow.document.close();
       }
 
       function renderSessionItems() {
@@ -736,6 +1001,13 @@
           sku.className = "d-block text-muted";
           sku.textContent = item.sku;
           productCell.append(name, sku);
+          const systemCell = document.createElement("td");
+          systemCell.className = "text-end stocktake-system-stock";
+          const systemQuantity = document.createElement("strong");
+          systemQuantity.textContent = `${Number(item.previous_stock || 0).toLocaleString("th-TH")} ชิ้น`;
+          const lotQuantity = document.createElement("small");
+          lotQuantity.textContent = `ล็อต ${Number(item.lot_stock || 0).toLocaleString("th-TH")} ชิ้น`;
+          systemCell.append(systemQuantity, lotQuantity);
           const countCell = document.createElement("td");
           const countInput = document.createElement("input");
           countInput.type = "number";
@@ -775,46 +1047,85 @@
             scheduleStocktakeDraftSave();
           });
           noteCell.append(noteInput);
+          const varianceCell = document.createElement("td");
+          varianceCell.className = "stocktake-variance-cell";
           const statusCell = document.createElement("td");
           statusCell.className = "stocktake-line-status";
+          const statusLabel = document.createElement("span");
+          statusLabel.className = "stocktake-line-status-label";
+          const varianceLabel = document.createElement("small");
+          varianceLabel.className = "stocktake-line-variance";
+          varianceCell.append(varianceLabel);
+          statusCell.append(statusLabel);
           if (!item.is_required) {
-            statusCell.textContent =
+            statusLabel.textContent =
               item.recount_reason || "ไม่ต้องนับรายการนี้แล้ว";
             statusCell.className = "stocktake-line-status text-muted";
           } else if (item.recount_reason) {
-            statusCell.textContent = item.recount_reason;
+            statusLabel.textContent = item.recount_reason;
             statusCell.className = "stocktake-line-status text-danger small";
           } else {
-            statusCell.textContent =
+            statusLabel.textContent =
               item.counted_stock === null ? "ยังไม่นับ" : "บันทึกแล้ว";
             statusCell.className =
               item.counted_stock === null
                 ? "stocktake-line-status text-muted"
                 : "stocktake-line-status text-success";
           }
-          row.append(productCell, countCell, noteCell, statusCell);
+          row.append(
+            productCell,
+            systemCell,
+            countCell,
+            varianceCell,
+            noteCell,
+            statusCell,
+          );
           list.append(row);
+          updateStocktakeVariance(row, item);
         }
         updateSessionProgress();
+      }
+
+      function updateStocktakeVariance(row, item) {
+        const variance = row.querySelector(".stocktake-line-variance");
+        if (!variance) return;
+        if (item.counted_stock === null || item.counted_stock === "") {
+          variance.textContent = "รอนับ";
+          variance.className = "stocktake-line-variance is-pending";
+          row.classList.remove("has-stock-variance");
+          return;
+        }
+        const difference =
+          Number(item.counted_stock) - Number(item.lot_stock || 0);
+        variance.textContent =
+          difference === 0
+            ? "ตรงกับระบบ"
+            : `${difference > 0 ? "+" : ""}${difference.toLocaleString("th-TH")} ชิ้น`;
+        variance.className = `stocktake-line-variance ${difference === 0 ? "is-matched" : difference > 0 ? "is-over" : "is-short"}`;
+        row.classList.toggle("has-stock-variance", difference !== 0);
       }
 
       function updateLineSaveStatus(row, item) {
         const statusCell = row.querySelector(".stocktake-line-status");
         if (!item.is_required) return;
+        const statusLabel = statusCell.querySelector(
+          ".stocktake-line-status-label",
+        );
         if (item.dirty) {
-          statusCell.textContent = "ยังไม่บันทึก";
+          statusLabel.textContent = "ยังไม่บันทึก";
           statusCell.className = "stocktake-line-status text-warning";
         } else if (item.recount_reason) {
-          statusCell.textContent = item.recount_reason;
+          statusLabel.textContent = item.recount_reason;
           statusCell.className = "stocktake-line-status text-danger small";
         } else {
-          statusCell.textContent =
+          statusLabel.textContent =
             item.counted_stock === null ? "ยังไม่นับ" : "บันทึกแล้ว";
           statusCell.className =
             item.counted_stock === null
               ? "stocktake-line-status text-muted"
               : "stocktake-line-status text-success";
         }
+        updateStocktakeVariance(row, item);
       }
 
       function updateSessionProgress() {
@@ -823,6 +1134,30 @@
         const counted = required.filter(
           (item) => item.counted_stock !== null && item.counted_stock !== "",
         ).length;
+        const varianceItems = required.filter(
+          (item) =>
+            item.counted_stock !== null &&
+            item.counted_stock !== "" &&
+            Number(item.counted_stock) !== Number(item.lot_stock || 0),
+        );
+        const addedUnits = varianceItems.reduce(
+          (sum, item) =>
+            sum +
+            Math.max(
+              0,
+              Number(item.counted_stock) - Number(item.lot_stock || 0),
+            ),
+          0,
+        );
+        const removedUnits = varianceItems.reduce(
+          (sum, item) =>
+            sum +
+            Math.max(
+              0,
+              Number(item.lot_stock || 0) - Number(item.counted_stock),
+            ),
+          0,
+        );
         const statusText =
           {
             draft: "ฉบับร่าง",
@@ -837,6 +1172,19 @@
         progressBar.max = Math.max(required.length, 1);
         progressBar.value = counted;
         progressBar.textContent = `${counted}/${required.length}`;
+        const varianceSummary = document.getElementById(
+          "stocktake-variance-summary",
+        );
+        varianceSummary.textContent =
+          counted === 0
+            ? "ส่วนต่างจะสรุปหลังเริ่มนับ"
+            : varianceItems.length === 0
+              ? "รายการที่นับแล้วตรงกับยอดระบบ"
+              : `${varianceItems.length} รายการต่าง · เพิ่ม ${addedUnits.toLocaleString("th-TH")} / ลด ${removedUnits.toLocaleString("th-TH")} ชิ้น`;
+        varianceSummary.classList.toggle(
+          "has-variance",
+          varianceItems.length > 0,
+        );
         document.getElementById("submit-stocktake-session").disabled =
           sessionInfo.status === "submitted" || counted !== required.length;
       }

@@ -1850,8 +1850,9 @@ app.get("/api/stocktake-session", requireStocktakeAccess, async (req, res) => {
     );
     if (!session.rows.length) return res.json({ session: null, items: [] });
     const items = await pool.query(
-      `SELECT item_id, product_id, sku, product_name, counted_stock, note,
-                counted_at, recount_reason, is_required
+      `SELECT item_id, product_id, sku, product_name, previous_stock,
+                lot_stock, counted_stock, note, counted_at, recount_reason,
+                is_required
          FROM stocktake_session_items
          WHERE session_id = $1
          ORDER BY product_name ASC, product_id ASC`,

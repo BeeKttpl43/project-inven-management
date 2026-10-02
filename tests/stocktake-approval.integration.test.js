@@ -262,6 +262,14 @@ test(
           const sessionId = await startRound("approved");
           const active = await submitterApi("/api/stocktake-session");
           assert.equal(active.body.items.length, 2);
+          const snapshotBySku = new Map(
+            active.body.items.map((item) => [
+              item.sku,
+              [Number(item.previous_stock), Number(item.lot_stock)],
+            ]),
+          );
+          assert.deepEqual(snapshotBySku.get(`${prefix}-A`), [10, 10]);
+          assert.deepEqual(snapshotBySku.get(`${prefix}-B`), [20, 20]);
           const incomplete = await submitterApi(
             `/api/stocktake-sessions/${sessionId}/submit`,
             { method: "POST" },

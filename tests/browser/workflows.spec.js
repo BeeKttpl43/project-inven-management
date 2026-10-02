@@ -143,6 +143,100 @@ test("authenticated sidebar branding uses the configured shop name", async ({
 
   await expect(page.locator(".shop-name-text")).toHaveText(shopName);
   await expect(page).toHaveTitle(`${shopName} | Purchasing`);
+  const sidebar = page.locator(".navbar.app-sidebar");
+  const purchasingLink = sidebar.locator(
+    '.nav-link-btn[data-nav-item="purchasing"]',
+  );
+  await page.locator(".sidebar-toggle").click();
+  await expect(sidebar).toHaveClass(/is-collapsed/);
+  await expect(purchasingLink).toHaveCSS("width", "56px");
+  await expect(purchasingLink.locator(".nav-menu-item-icon")).toHaveCSS(
+    "width",
+    "42px",
+  );
+  const receivingLink = sidebar.locator(
+    '.nav-link-btn[data-nav-item="receiving"]',
+  );
+  const receivingIcon = receivingLink.locator(".nav-menu-item-icon");
+  const centers = await receivingLink.evaluate((link) => {
+    const linkBounds = link.getBoundingClientRect();
+    const iconBounds = link
+      .querySelector(".nav-menu-item-icon")
+      .getBoundingClientRect();
+    return {
+      link: linkBounds.left + linkBounds.width / 2,
+      icon: iconBounds.left + iconBounds.width / 2,
+    };
+  });
+  expect(Math.abs(centers.link - centers.icon)).toBeLessThan(1);
+  await receivingLink.hover();
+  await expect(receivingIcon).toHaveCSS("filter", /drop-shadow/);
+  const receivingBadge = page.locator("#pending-receiving-badge");
+  await receivingBadge.evaluate((badge) => {
+    badge.classList.remove("d-none");
+    badge.textContent = "1";
+  });
+  const badgePosition = await receivingBadge.evaluate((badge) => {
+    const badgeBounds = badge.getBoundingClientRect();
+    const iconBounds = badge
+      .closest(".nav-link-btn")
+      .querySelector(".nav-menu-item-icon")
+      .getBoundingClientRect();
+    return {
+      badgeLeft: badgeBounds.left,
+      badgeTop: badgeBounds.top,
+      badgeRight: badgeBounds.right,
+      iconLeft: iconBounds.left,
+      iconTop: iconBounds.top,
+      iconRight: iconBounds.right,
+      iconMiddleX: iconBounds.left + iconBounds.width / 2,
+      iconMiddleY: iconBounds.top + iconBounds.height / 2,
+    };
+  });
+  expect(badgePosition.badgeLeft).toBeGreaterThan(badgePosition.iconMiddleX);
+  expect(badgePosition.badgeTop).toBeLessThan(badgePosition.iconMiddleY);
+  expect(badgePosition.badgeRight).toBeLessThanOrEqual(
+    badgePosition.iconRight + 3,
+  );
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect
+    .poll(() =>
+      purchasingLink.evaluate((link) => link.getBoundingClientRect().width),
+    )
+    .toBeGreaterThan(200);
+  await expect(purchasingLink.locator(".nav-menu-item-icon")).toHaveCSS(
+    "width",
+    "36px",
+  );
+});
+
+test("cashier logo navigates to POS", async ({ page }) => {
+  await mockApi(page, permissions({ can_use_pos: true }), async ({ path }) => {
+    if (path === "/api/me") {
+      return {
+        body: {
+          loggedIn: true,
+          user: {
+            id: stocktakeUserId,
+            username: "cashier_test",
+            role: "cashier",
+            avatar_emoji: null,
+            has_avatar: false,
+            work_status: "working",
+          },
+          permissions: permissions({ can_use_pos: true }),
+        },
+      };
+    }
+    return undefined;
+  });
+
+  await page.goto("/pos.html");
+  const brand = page.locator(".navbar-brand");
+  await expect(brand).toHaveAttribute("href", "/pos.html");
+  await expect(brand).toHaveAttribute("aria-label", "กลับไปหน้าขายหน้าร้าน");
+  await brand.click();
+  await expect(page).toHaveURL(/\/pos\.html$/);
 });
 
 test("inventory dashboard filters stock movements and shows before and after balances", async ({
@@ -160,7 +254,7 @@ test("inventory dashboard filters stock movements and shows before and after bal
       product_id: 102,
       sku: "PN-102",
       product_name: "Pen",
-      current_stock: 10,
+      current_stock: 0,
       is_active: true,
     },
   ];
@@ -223,6 +317,24 @@ test("inventory dashboard filters stock movements and shows before and after bal
   await expect(rows.first()).toContainText("12");
   await expect(rows.first()).toContainText("-2");
   await expect(rows.first()).toContainText("10");
+  const outOfStockFilter = page.locator(
+    '.insight-row[data-stock-filter="out"]',
+  );
+  await outOfStockFilter.press("Enter");
+  await expect(
+    page.locator("#product-list tr.product-row").filter({ hasText: "Pen" }),
+  ).toBeVisible();
+  await expect(
+    page
+      .locator("#product-list tr.product-row")
+      .filter({ hasText: "Notebook" }),
+  ).toBeHidden();
+  await outOfStockFilter.click();
+  await expect(
+    page
+      .locator("#product-list tr.product-row")
+      .filter({ hasText: "Notebook" }),
+  ).toBeVisible();
   await page.getByText("รายงานการเคลื่อนไหวสต็อก").click();
   await page.locator("#movement-product-filter").selectOption("101");
   await page.locator("#movement-from-date").fill("2026-10-01");
@@ -512,7 +624,18 @@ test("POS checkout adds products to the cart and submits the selected quantities
   );
   const addButton = page.getByRole("button", { name: /เพิ่มในตะกร้า/ });
   await addButton.click();
-  await addButton.click();
+  const decreaseQuantity = page.getByRole("button", {
+    name: "ลดจำนวน Test Notebook",
+  });
+  const increaseQuantity = page.getByRole("button", {
+    name: "เพิ่มจำนวน Test Notebook",
+  });
+  await expect(decreaseQuantity).toBeDisabled();
+  await increaseQuantity.click();
+  await expect(page.locator("#cart-count")).toHaveText("2 ชิ้น");
+  await decreaseQuantity.click();
+  await expect(page.locator("#cart-count")).toHaveText("1 ชิ้น");
+  await increaseQuantity.click();
   await expect(page.locator("#cart-total")).toHaveText("20.00 ฿");
   await page.locator("#checkout-button").click();
 
@@ -661,12 +784,22 @@ test("staff starts a stocktake, records a count, saves it, and submits the round
   await page.locator("#start-stocktake-button").click();
   await expect(page.locator("#active-stocktake-session")).toBeVisible();
   const countInput = page.locator(".stocktake-table tbody input[type=number]");
-  await countInput.fill("8");
+  await expect(page.locator(".stocktake-system-stock")).toContainText("8 ชิ้น");
+  await expect(page.locator(".stocktake-system-stock")).toContainText(
+    "ล็อต 8 ชิ้น",
+  );
+  await countInput.fill("10");
   await expect
     .poll(() => page.evaluate(() => window.__stocktakeCountInputEvents))
     .toBe(1);
   await expect(page.locator("#stocktake-progress-label")).toHaveText(
     "นับแล้ว 1/1 รายการ",
+  );
+  await expect(page.locator(".stocktake-line-variance.is-over")).toHaveText(
+    "+2 ชิ้น",
+  );
+  await expect(page.locator("#stocktake-variance-summary")).toContainText(
+    "เพิ่ม 2",
   );
   await page.locator("#submit-stocktake-session").click();
   const confirmation = page.locator(".app-dialog-confirm");
@@ -680,7 +813,7 @@ test("staff starts a stocktake, records a count, saves it, and submits the round
       request.method === "PUT",
   );
   expect(draftSave.body.items).toEqual([
-    { item_id: 701, counted_stock: 8, note: "" },
+    { item_id: 701, counted_stock: 10, note: "" },
   ]);
   expect(
     requests.some(
@@ -689,6 +822,94 @@ test("staff starts a stocktake, records a count, saves it, and submits the round
         request.method === "POST",
     ),
   ).toBe(true);
+});
+
+test("stocktake history opens a printable report with balances and signatures", async ({
+  page,
+}) => {
+  const session = {
+    session_id: 905,
+    title: "ตรวจนับประจำเดือน ตุลาคม 2569",
+    status: "approved",
+    created_at: "2026-10-01T02:00:00.000Z",
+    submitted_at: "2026-10-01T03:00:00.000Z",
+    decided_at: "2026-10-01T04:00:00.000Z",
+    created_by: "staff_test",
+    submitted_by: "staff_test",
+    decided_by: "manager_test",
+    decision_note: "ตรวจสอบแล้ว",
+  };
+  await mockApi(
+    page,
+    permissions({ can_submit_stocktake: true }),
+    async ({ path }) => {
+      if (path === "/api/stocktake-session-history") {
+        return {
+          body: [
+            {
+              session_id: session.session_id,
+              title: session.title,
+              status: session.status,
+              created_at: session.created_at,
+              submitted_at: session.submitted_at,
+              decided_at: session.decided_at,
+              created_by: session.created_by,
+              submitted_by: session.submitted_by,
+              decided_by: session.decided_by,
+              product_count: 1,
+              variance_count: 1,
+            },
+          ],
+        };
+      }
+      if (path === `/api/stocktake-session-history/${session.session_id}`) {
+        return {
+          body: {
+            session,
+            items: Array.from({ length: 13 }, (_, index) => ({
+              product_id: 11 + index,
+              sku: index === 0 ? "NB-11" : `IT-${index + 1}`,
+              product_name:
+                index === 0 ? "Test Notebook" : `Test Item ${index + 1}`,
+              previous_stock: 8 + index,
+              lot_stock: 8 + index,
+              counted_stock: index === 0 ? 10 : 8 + index,
+              difference: index === 0 ? 2 : 0,
+              note: index === 0 ? "พบสินค้าเพิ่ม" : "",
+              recount_reason: null,
+              is_required: true,
+            })),
+          },
+        };
+      }
+      return undefined;
+    },
+  );
+
+  await page.goto("/stocktake.html");
+  await page.getByRole("button", { name: "ดูรายละเอียด" }).click();
+  await expect(page.getByRole("dialog")).toBeVisible();
+  const popupPromise = page.waitForEvent("popup");
+  await page.getByRole("button", { name: "พิมพ์รายงาน" }).click();
+  const printPage = await popupPromise;
+  await expect(
+    printPage.getByRole("heading", { name: "รายงานผลการตรวจนับสต็อก" }),
+  ).toBeVisible();
+  await expect(printPage.locator(".report")).toContainText(session.title);
+  await expect(printPage.locator(".report")).toContainText("Test Notebook");
+  await expect(printPage.locator(".report")).toContainText("+2");
+  await expect(printPage.locator(".report")).toContainText("manager_test");
+  await printPage.emulateMedia({ media: "print" });
+  const reportPdf = await printPage.pdf({
+    format: "A4",
+    landscape: true,
+    printBackground: true,
+  });
+  const pageCount = (
+    reportPdf.toString("latin1").match(/\/Type\s*\/Page\b/g) || []
+  ).length;
+  expect(pageCount).toBe(1);
+  await printPage.close();
 });
 
 test("inventory user submits a product deletion request with a reason", async ({
