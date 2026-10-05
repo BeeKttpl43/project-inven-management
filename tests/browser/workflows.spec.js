@@ -275,8 +275,23 @@ test("audit log filters activities, paginates results, and exports CSV", async (
     "/audit-log.html",
   );
 
+  await page.evaluate(() =>
+    window.scrollTo({ top: document.body.scrollHeight, behavior: "instant" }),
+  );
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
+  const tablePanel = page.locator(".audit-table-panel");
+  const tablePanelTopBefore = await tablePanel.evaluate(
+    (element) => element.getBoundingClientRect().top,
+  );
   await page.locator("#audit-next").click();
   await expect(page.locator("#audit-log-body tr")).toHaveCount(1);
+  await expect
+    .poll(() => tablePanel.evaluate((element) => element.getBoundingClientRect().top))
+    .toBeGreaterThan(tablePanelTopBefore);
+  await expect
+    .poll(() => tablePanel.evaluate((element) => element.getBoundingClientRect().top))
+    .toBeLessThan(await page.evaluate(() => window.innerHeight));
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
   await page.locator("#audit-action-filter").selectOption("product.created");
   await page.locator("#audit-filter-form button[type='submit']").click();
   await expect(page.locator("#audit-total-count")).toHaveText("1");
@@ -309,6 +324,239 @@ test("audit log filters activities, paginates results, and exports CSV", async (
   expect(monthlyDownload.suggestedFilename()).toBe(
     "audit-log-product-created-month-2026-10.csv",
   );
+});
+
+test("audit log explains user deactivation and reactivation details", async ({
+  page,
+}) => {
+  const auditLogs = [
+    {
+      log_id: 102,
+      action: "user.deactivated",
+      entity_type: "user",
+      entity_id: 10,
+      details: {
+        username: "testkub",
+        role: "staff",
+        reason: "ไม่ปฏิบัติตามระเบียบ",
+      },
+      created_at: "2026-10-05T07:32:00.000Z",
+      username: "admin",
+    },
+    {
+      log_id: 101,
+      action: "user.activated",
+      entity_type: "user",
+      entity_id: 10,
+      details: { username: "testkub", role: "staff" },
+      created_at: "2026-10-05T07:30:00.000Z",
+      username: "admin",
+    },
+  ];
+  await mockApi(
+    page,
+    permissions({ can_manage_users: true }),
+    async ({ path }) => {
+      if (path === "/api/users") return { body: [] };
+      if (path === "/api/audit-logs") return { body: auditLogs };
+      return undefined;
+    },
+  );
+
+  await page.goto("/audit-log.html");
+  const details = page.locator(".audit-detail-cell");
+  await expect(details).toHaveCount(2);
+  await expect(details.nth(0)).toHaveText(
+    "บัญชี testkub · Role staff · สาเหตุ: ไม่ปฏิบัติตามระเบียบ",
+  );
+  await expect(details.nth(1)).toHaveText(
+    "บัญชี testkub · Role staff · เปิดใช้งานอีกครั้ง",
+  );
+  await expect(page.locator(".audit-action-pill").nth(0)).toHaveText(
+    "ปิดบัญชีผู้ใช้",
+  );
+
+  await page.locator("#audit-search").fill("ไม่ปฏิบัติตามระเบียบ");
+  await expect(page.locator("#audit-log-body tr")).toHaveCount(1);
+  await expect(details.first()).toContainText("testkub");
+
+  await page.locator("#audit-search").fill("");
+  const downloadPromise = page.waitForEvent("download");
+  await page.locator("#audit-export").click();
+  const download = await downloadPromise;
+  const csv = await fs.readFile(await download.path(), "utf8");
+  expect(csv).toContain("ไม่ปฏิบัติตามระเบียบ");
+  expect(csv).toContain("เปิดใช้งานอีกครั้ง");
+});
+
+test("user management shows six accounts per page and filters by role", async ({
+  page,
+}) => {
+  const users = Array.from({ length: 14 }, (_, index) => ({
+    user_id: index + 1,
+    username: `user_${index + 1}`,
+    first_name: `First${index + 1}`,
+    last_name: "User",
+    role: index < 8 ? "staff" : "manager",
+    is_protected: index === 0,
+    is_active: true,
+  }));
+  const requests = await mockApi(
+    page,
+    permissions({
+      can_manage_users: true,
+      can_manage_inventory: true,
+      can_manage_purchasing: true,
+      can_use_pos: true,
+      can_view_sales: true,
+    }),
+    async ({ path }) => {
+      if (path === "/api/users") return { body: users };
+      if (path === "/api/users/disabled") return { body: [] };
+      if (path === "/api/roles") {
+        return {
+          body: [
+            {
+              role_name: "staff",
+              user_count: 8,
+              can_use_pos: true,
+            },
+            {
+              role_name: "manager",
+              user_count: 6,
+              can_manage_inventory: true,
+              can_manage_purchasing: true,
+            },
+          ],
+        };
+      }
+      return undefined;
+    },
+  );
+
+  await page.goto("/users.html");
+  await expect(page.locator("#userTableBody tr")).toHaveCount(6);
+  await expect(page.locator("#user-result-count")).toHaveText("แสดง 6 จาก 14 บัญชี");
+  await expect(page.locator("#user-page-number")).toHaveText("1 / 3");
+  await expect(page.locator("#user-previous-page")).toBeDisabled();
+
+  await page.evaluate(() =>
+    window.scrollTo({ top: document.body.scrollHeight, behavior: "instant" }),
+  );
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
+  await page.locator("#user-next-page").click();
+  await expect(page.locator("#userTableBody tr")).toHaveCount(6);
+  await expect(page.locator("#user-page-number")).toHaveText("2 / 3");
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
+
+  await page.locator("#user-role-filter").selectOption("manager");
+  await expect(page.locator("#userTableBody tr")).toHaveCount(6);
+  await expect(page.locator("#user-result-count")).toHaveText("แสดง 6 จาก 6 บัญชี");
+  await expect(page.locator("#user-page-number")).toHaveText("1 / 1");
+  await expect(
+    page.locator("#userTableBody tr td:nth-child(2)"),
+  ).toHaveText([
+    "user_9",
+    "user_10",
+    "user_11",
+    "user_12",
+    "user_13",
+    "user_14",
+  ]);
+
+  await page.locator("#userTableBody .user-deactivate-button").first().click();
+  await expect(page.locator("#deactivation-reason-field")).toBeVisible();
+  await page.locator("#confirm-delete-button").click();
+  await expect(page.locator("#deactivation-reason")).toBeFocused();
+  await page.locator("#deactivation-reason").fill("ไม่ปฏิบัติตามระเบียบ");
+  await page.locator("#confirm-delete-button").click();
+  await expect
+    .poll(
+      () =>
+        requests.find(
+          (request) =>
+            request.method === "PATCH" &&
+            request.path.endsWith("/status"),
+        )?.body,
+    )
+    .toEqual({ is_active: false, reason: "ไม่ปฏิบัติตามระเบียบ" });
+});
+
+test("disabled users show ten accounts per page and filter by role", async ({
+  page,
+}) => {
+  const users = Array.from({ length: 23 }, (_, index) => ({
+    user_id: index + 20,
+    username: `disabled_${index + 1}`,
+    first_name: `Former${index + 1}`,
+    last_name: "User",
+    role: index < 12 ? "manager" : "staff",
+    is_active: false,
+    is_deleted: false,
+    disabled_at: index === 0 ? "2026-10-04T10:30:00.000Z" : null,
+    disabled_reason: index === 0 ? "ไม่ปฏิบัติตามระเบียบ" : null,
+  }));
+  await mockApi(
+    page,
+    permissions({ can_manage_users: true }),
+    async ({ path }) => {
+      if (path === "/api/users/disabled") return { body: users };
+      return undefined;
+    },
+  );
+
+  await page.goto("/disabled-users.html");
+  await expect(page.locator("#disabled-user-table tr")).toHaveCount(10);
+  await expect(page.locator("#disabled-user-count")).toHaveText("23 บัญชี");
+  await expect(page.locator("#disabled-user-result-count")).toHaveText(
+    "แสดง 10 จาก 23 บัญชี",
+  );
+  await expect(page.locator("#disabled-user-page-number")).toHaveText("1 / 3");
+
+  await page.evaluate(() =>
+    window.scrollTo({ top: document.body.scrollHeight, behavior: "instant" }),
+  );
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
+  await page.locator("#disabled-user-next-page").click();
+  await expect(page.locator("#disabled-user-table tr")).toHaveCount(10);
+  await expect(page.locator("#disabled-user-page-number")).toHaveText("2 / 3");
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
+
+  await page
+    .locator("#disabled-user-role-filter")
+    .selectOption("manager");
+  await expect(page.locator("#disabled-user-table tr")).toHaveCount(10);
+  await expect(page.locator("#disabled-user-result-count")).toHaveText(
+    "แสดง 10 จาก 12 บัญชี",
+  );
+  await expect(page.locator("#disabled-user-page-number")).toHaveText("1 / 2");
+  await expect(
+    page.locator("#disabled-user-table tr td:nth-child(2)"),
+  ).toHaveText([
+    "disabled_1",
+    "disabled_2",
+    "disabled_3",
+    "disabled_4",
+    "disabled_5",
+    "disabled_6",
+    "disabled_7",
+    "disabled_8",
+    "disabled_9",
+    "disabled_10",
+  ]);
+  await expect(
+    page.locator("#disabled-user-table tr:first-child td").nth(4),
+  ).not.toHaveText("ไม่มีข้อมูล");
+  await expect(
+    page.locator("#disabled-user-table tr:first-child td").nth(5),
+  ).toHaveText("ไม่ปฏิบัติตามระเบียบ");
+
+  const backButton = page.locator(".disabled-users-back-button");
+  await expect(backButton).toHaveCSS("white-space", "normal");
+  const buttonFits = await backButton.evaluate(
+    (element) => element.scrollWidth <= element.clientWidth,
+  );
+  expect(buttonFits).toBe(true);
 });
 
 test("cashier logo navigates to POS", async ({ page }) => {

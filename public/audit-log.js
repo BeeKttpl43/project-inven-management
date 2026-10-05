@@ -35,8 +35,8 @@
     "user.created": "เพิ่มผู้ใช้",
     "user.updated": "แก้ไขผู้ใช้",
     "user.deleted": "ลบผู้ใช้",
-    "user.deactivated": "ปิดใช้งานผู้ใช้",
-    "user.activated": "เปิดใช้งานผู้ใช้",
+    "user.deactivated": "ปิดบัญชีผู้ใช้",
+    "user.activated": "เปิดใช้งานบัญชีผู้ใช้",
   };
   const entityLabels = {
     product: "สินค้า",
@@ -162,7 +162,9 @@
       case "user.deleted":
         return `${[value("firstName"), value("lastName")].filter(Boolean).join(" ")} (${value("username") || "ผู้ใช้"}) · Role ${value("role") || "-"}`;
       case "user.deactivated":
+        return `บัญชี ${value("username") || `#${log.entity_id || "-"}`} · Role ${value("role") || "-"} · สาเหตุ: ${value("reason") || "ไม่มีการบันทึกสาเหตุ"}`;
       case "user.activated":
+        return `บัญชี ${value("username") || `#${log.entity_id || "-"}`} · Role ${value("role") || "-"} · เปิดใช้งานอีกครั้ง`;
         return `${value("username") || "ผู้ใช้"} · Role ${value("role") || "-"}`;
       case "role.created":
       case "role.deleted":
@@ -538,10 +540,16 @@
   elements.previousButton.addEventListener("click", () => {
     page = Math.max(1, page - 1);
     render();
+    document
+      .querySelector(".audit-table-panel")
+      .scrollIntoView({ behavior: "smooth", block: "start" });
   });
   elements.nextButton.addEventListener("click", () => {
     page += 1;
     render();
+    document
+      .querySelector(".audit-table-panel")
+      .scrollIntoView({ behavior: "smooth", block: "start" });
   });
   document.getElementById("audit-reset").addEventListener("click", () => {
     elements.filterForm.reset();

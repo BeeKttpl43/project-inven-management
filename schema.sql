@@ -698,7 +698,9 @@ CREATE TABLE public.users (
     work_status character varying(16) DEFAULT 'working'::character varying NOT NULL,
     is_protected boolean DEFAULT false NOT NULL,
     is_active boolean DEFAULT true NOT NULL,
-    is_deleted boolean DEFAULT false NOT NULL
+    is_deleted boolean DEFAULT false NOT NULL,
+    disabled_at timestamp with time zone,
+    disabled_reason character varying(500)
 );
 
 
@@ -1339,5 +1341,4 @@ ALTER TABLE ONLY public.users
 --
 -- PostgreSQL database dump complete
 --
-
 

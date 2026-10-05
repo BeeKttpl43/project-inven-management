@@ -73,6 +73,73 @@
       .user-list-actions .user-search {
         width: min(100%, 270px);
       }
+      .user-list-actions .user-role-filter {
+        background-color: #f1f8f7;
+        border: 1px solid #75aaa5;
+        color: #123d45;
+        font-weight: 700;
+        width: min(100%, 170px);
+      }
+      .user-table-footer {
+        align-items: center;
+        border-top: 1px solid #edf0f3;
+        color: #667085;
+        display: flex;
+        font-size: 0.82rem;
+        justify-content: space-between;
+        margin-top: 4px;
+        padding: 13px 2px 0;
+      }
+      .user-pagination {
+        align-items: center;
+        display: flex;
+        gap: 10px;
+      }
+      .user-pagination button {
+        align-items: center;
+        background: #e3f2f0;
+        border: 1px solid #6da9a3;
+        border-radius: 8px;
+        color: #075b63;
+        display: inline-flex;
+        font-size: 1.25rem;
+        font-weight: 800;
+        height: 36px;
+        justify-content: center;
+        transition:
+          background 0.18s ease,
+          border-color 0.18s ease,
+          color 0.18s ease;
+        width: 36px;
+      }
+      .user-pagination button:hover:not(:disabled) {
+        background: #087f8c;
+        border-color: #087f8c;
+        color: #fff;
+        transform: translateY(-1px);
+      }
+      .user-pagination button:disabled {
+        background: #f0f2f4;
+        border-color: #d4d9df;
+        color: #8993a1;
+        cursor: not-allowed;
+      }
+      .user-pagination button:focus-visible,
+      .user-role-filter:focus-visible {
+        outline: 3px solid rgba(8, 127, 140, 0.22);
+        outline-offset: 2px;
+      }
+      .user-page-number {
+        background: #e4f3f1;
+        border-radius: 7px;
+        color: #075b63;
+        font-size: 0.8rem;
+        font-variant-numeric: tabular-nums;
+        font-weight: 700;
+        min-width: 48px;
+        padding: 7px 9px;
+        text-align: center;
+      }
       .user-list-actions a.disabled-users-link {
         display: inline-flex;
         align-items: center;
@@ -129,9 +196,15 @@
           flex-wrap: wrap;
         }
         .user-list-actions .user-search,
+        .user-list-actions .user-role-filter,
         .disabled-users-link {
           width: 100%;
           max-width: none;
+        }
+        .user-table-footer {
+          align-items: flex-start;
+          flex-direction: column;
+          gap: 10px;
         }
         .disabled-users-link {
           justify-content: space-between;
@@ -302,6 +375,13 @@
                   placeholder="ค้นหาชื่อ, ID หรือ Role"
                   autocomplete="off"
                 />
+                <select
+                  id="user-role-filter"
+                  class="form-select form-select-sm user-role-filter"
+                  aria-label="กรองบัญชีตาม Role"
+                >
+                  <option value="">ทุก Role</option>
+                </select>
                 <a class="disabled-users-link" href="/disabled-users.html">
                   <span>บัญชีที่ปิดใช้งาน</span>
                   <span id="disabled-user-count" class="disabled-users-count"
@@ -326,6 +406,28 @@
                   <!-- โหลดข้อมูลจาก API -->
                 </tbody>
               </table>
+            </div>
+            <div class="user-table-footer">
+              <span id="user-result-count" role="status" aria-live="polite"
+                >แสดง 0 จาก 0 บัญชี</span
+              >
+              <div class="user-pagination" aria-label="แบ่งหน้ารายชื่อผู้ใช้">
+                <button
+                  id="user-previous-page"
+                  type="button"
+                  aria-label="หน้าก่อนหน้า"
+                >
+                  ‹
+                </button>
+                <span id="user-page-number" class="user-page-number">1 / 1</span>
+                <button
+                  id="user-next-page"
+                  type="button"
+                  aria-label="หน้าถัดไป"
+                >
+                  ›
+                </button>
+              </div>
             </div>
           </div>
         </div>
@@ -472,6 +574,19 @@
           <span id="delete-confirm-label">รายการที่จะลบ</span>
           <strong id="delete-confirm-name"></strong>
         </div>
+        <div id="deactivation-reason-field" class="mt-3" hidden>
+          <label class="form-label fw-semibold" for="deactivation-reason"
+            >สาเหตุการปิดบัญชี <span class="text-danger">*</span></label
+          >
+          <textarea
+            id="deactivation-reason"
+            class="form-control"
+            rows="3"
+            maxlength="500"
+            placeholder="ระบุเหตุผลที่ปิดบัญชี"
+          ></textarea>
+          <div class="form-text">สูงสุด 500 ตัวอักษร</div>
+        </div>
         <div class="receive-modal-actions">
           <button
             class="btn btn-light border"
@@ -495,6 +610,8 @@
     <script>
       let usersData = [];
       let rolesData = [];
+      let userPage = 1;
+      const usersPerPage = 6;
       let pendingDelete = null;
       let currentUserId = null;
 
@@ -567,6 +684,17 @@
               `<option value="${role.role_name}">${role.role_name.toUpperCase()}</option>`,
           )
           .join("");
+        const userRoleFilter = document.getElementById("user-role-filter");
+        const selectedRole = userRoleFilter.value;
+        userRoleFilter.replaceChildren(new Option("ทุก Role", ""));
+        rolesData.forEach((role) => {
+          userRoleFilter.add(
+            new Option(role.role_name.toUpperCase(), role.role_name),
+          );
+        });
+        if (rolesData.some((role) => role.role_name === selectedRole)) {
+          userRoleFilter.value = selectedRole;
+        }
         document.getElementById("roleList").innerHTML = rolesData
           .map(
             (role) =>
@@ -634,11 +762,19 @@
         document.getElementById("delete-confirm-label").textContent = isUser
           ? "บัญชีที่จะปิดใช้งาน"
           : "รายการที่จะลบ";
+        const reasonField = document.getElementById(
+          "deactivation-reason-field",
+        );
+        const reasonInput = document.getElementById("deactivation-reason");
+        reasonField.hidden = !isUser;
+        reasonInput.required = isUser;
+        reasonInput.value = "";
         document.getElementById("confirm-delete-button").textContent = isUser
           ? "ปิดใช้งานบัญชี"
           : "ยืนยันการลบ";
         document.getElementById("delete-confirm-modal").hidden = false;
-        document.getElementById("confirm-delete-button").focus();
+        if (isUser) reasonInput.focus();
+        else document.getElementById("confirm-delete-button").focus();
       }
 
       function closeDeleteModal() {
@@ -651,6 +787,9 @@
           "การลบรายการนี้ไม่สามารถเรียกคืนได้";
         document.getElementById("delete-confirm-label").textContent =
           "รายการที่จะลบ";
+        document.getElementById("deactivation-reason-field").hidden = true;
+        document.getElementById("deactivation-reason").value = "";
+        document.getElementById("deactivation-reason").required = false;
         document.getElementById("confirm-delete-button").textContent =
           "ยืนยันการลบ";
         pendingDelete = null;
@@ -663,13 +802,23 @@
         const button = document.getElementById("confirm-delete-button");
         button.disabled = true;
         const isUser = type === "user";
+        const reason = document
+          .getElementById("deactivation-reason")
+          .value.trim();
+        if (isUser && !reason) {
+          button.disabled = false;
+          document.getElementById("deactivation-reason").focus();
+          return showToast("กรุณาระบุสาเหตุการปิดบัญชี", "error");
+        }
         const endpoint = isUser
           ? `/api/users/${id}/status`
           : `/api/roles/${id}`;
         const res = await fetch(endpoint, {
           method: isUser ? "PATCH" : "DELETE",
           headers: isUser ? { "Content-Type": "application/json" } : undefined,
-          body: isUser ? JSON.stringify({ is_active: false }) : undefined,
+          body: isUser
+            ? JSON.stringify({ is_active: false, reason })
+            : undefined,
         });
         const result = await res.json();
         button.disabled = false;
@@ -707,15 +856,34 @@
           .getElementById("user-search")
           .value.trim()
           .toLowerCase();
+        const selectedRole = document.getElementById("user-role-filter").value;
         const tbody = document.getElementById("userTableBody");
         const filteredUsers = usersData.filter((user) =>
+          (!selectedRole || user.role === selectedRole) &&
           `${user.user_id} ${user.username} ${user.first_name} ${user.last_name} ${user.role}`
             .toLowerCase()
             .includes(query),
         );
-        tbody.innerHTML = "";
+        const pageCount = Math.max(
+          1,
+          Math.ceil(filteredUsers.length / usersPerPage),
+        );
+        userPage = Math.min(userPage, pageCount);
+        const pageStart = (userPage - 1) * usersPerPage;
+        const pageUsers = filteredUsers.slice(
+          pageStart,
+          pageStart + usersPerPage,
+        );
 
-        filteredUsers.forEach((user) => {
+        tbody.replaceChildren();
+        if (!pageUsers.length) {
+          const row = tbody.insertRow();
+          const cell = row.insertCell();
+          cell.colSpan = 5;
+          cell.className = "text-center text-muted py-4";
+          cell.textContent = "ไม่พบบัญชีที่ตรงกับเงื่อนไข";
+        }
+        pageUsers.forEach((user) => {
           let roleBadge = "badge-staff";
           if (user.role.toLowerCase() === "admin") roleBadge = "badge-admin";
           else if (["manager", "inventory"].includes(user.role.toLowerCase()))
@@ -743,11 +911,42 @@
             deactivateUser(Number(button.dataset.userId)),
           );
         });
+        document.getElementById("user-result-count").textContent =
+          `แสดง ${pageUsers.length} จาก ${filteredUsers.length} บัญชี`;
+        document.getElementById("user-page-number").textContent =
+          `${userPage} / ${pageCount}`;
+        document.getElementById("user-previous-page").disabled =
+          userPage <= 1;
+        document.getElementById("user-next-page").disabled =
+          userPage >= pageCount;
       }
 
       document
         .getElementById("user-search")
-        .addEventListener("input", renderUsers);
+        .addEventListener("input", () => {
+          userPage = 1;
+          renderUsers();
+        });
+      document
+        .getElementById("user-role-filter")
+        .addEventListener("change", () => {
+          userPage = 1;
+          renderUsers();
+        });
+      document
+        .getElementById("user-previous-page")
+        .addEventListener("click", () => {
+          userPage = Math.max(1, userPage - 1);
+          renderUsers();
+          window.scrollTo({ top: 0, behavior: "smooth" });
+        });
+      document
+        .getElementById("user-next-page")
+        .addEventListener("click", () => {
+          userPage += 1;
+          renderUsers();
+          window.scrollTo({ top: 0, behavior: "smooth" });
+        });
 
       // ฟอร์มเพิ่มผู้ใช้
       document

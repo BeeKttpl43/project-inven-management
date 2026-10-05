@@ -482,9 +482,19 @@ test(
         "deactivates and reactivates users separately from soft deletion",
         async () => {
           const targetUserId = fixtureUsers[0];
-          const deactivate = await staff2Api(
+          const missingReason = await staff2Api(
             `/api/users/${targetUserId}/status`,
             { method: "PATCH", body: { is_active: false } },
+          );
+          assert.equal(missingReason.status, 400);
+
+          const disabledReason = "ไม่ปฏิบัติตามระเบียบ";
+          const deactivate = await staff2Api(
+            `/api/users/${targetUserId}/status`,
+            {
+              method: "PATCH",
+              body: { is_active: false, reason: disabledReason },
+            },
           );
           assert.equal(deactivate.status, 200, deactivate.body.message);
 
@@ -498,12 +508,19 @@ test(
             disabledUsers.body.some((user) => user.user_id === targetUserId),
             true,
           );
+          const disabledUser = disabledUsers.body.find(
+            (user) => user.user_id === targetUserId,
+          );
+          assert.equal(disabledUser.disabled_reason, disabledReason);
+          assert.ok(disabledUser.disabled_at);
 
           const userState = await pool.query(
-            "SELECT is_active FROM users WHERE user_id = $1",
+            "SELECT is_active, disabled_at, disabled_reason FROM users WHERE user_id = $1",
             [targetUserId],
           );
           assert.equal(userState.rows[0].is_active, false);
+          assert.equal(userState.rows[0].disabled_reason, disabledReason);
+          assert.ok(userState.rows[0].disabled_at);
           const history = await pool.query(
             "SELECT created_by FROM stocktake_sessions WHERE session_id = $1",
             [historicalSessionId],

@@ -78,8 +78,15 @@
               autocomplete="off"
               aria-label="ค้นหาชื่อผู้ใช้หรือเลข ID"
             />
+            <select
+              id="disabled-user-role-filter"
+              class="form-select form-select-sm user-role-filter"
+              aria-label="กรองบัญชีที่ปิดใช้งานตาม Role"
+            >
+              <option value="">ทุก Role</option>
+            </select>
             <a
-              class="btn btn-sm disabled-users-back-button text-nowrap"
+              class="btn btn-sm disabled-users-back-button"
               href="/users.html"
             >
               กลับหน้าจัดการผู้ใช้
@@ -95,12 +102,39 @@
                 <th>ชื่อผู้ใช้</th>
                 <th>ชื่อ - นามสกุล</th>
                 <th>สิทธิ์ (Role)</th>
+                <th>วันที่และเวลาที่ปิด</th>
+                <th>สาเหตุ</th>
                 <th class="text-end">จัดการ</th>
               </tr>
             </thead>
             <tbody id="disabled-user-table"></tbody>
           </table>
         </div>
+        <footer class="disabled-users-table-footer">
+          <span id="disabled-user-result-count" role="status" aria-live="polite"
+            >แสดง 0 จาก 0 บัญชี</span
+          >
+          <div
+            class="disabled-users-pagination"
+            aria-label="แบ่งหน้าบัญชีที่ปิดใช้งาน"
+          >
+            <button
+              id="disabled-user-previous-page"
+              type="button"
+              aria-label="หน้าก่อนหน้า"
+            >
+              ‹
+            </button>
+            <span id="disabled-user-page-number">1 / 1</span>
+            <button
+              id="disabled-user-next-page"
+              type="button"
+              aria-label="หน้าถัดไป"
+            >
+              ›
+            </button>
+          </div>
+        </footer>
       </section>
     </main>
 
@@ -157,6 +191,8 @@
 
     <script>
       let disabledUsers = [];
+      let disabledUserPage = 1;
+      const disabledUsersPerPage = 10;
       let pendingActivationId = null;
 
       async function checkAuth() {
@@ -191,6 +227,7 @@
           if (!response.ok)
             throw new Error(result.message || "โหลดรายชื่อไม่สำเร็จ");
           disabledUsers = result;
+          populateDisabledUserRoleFilter();
           renderDisabledUsers();
         } catch (loadError) {
           error.textContent = loadError.message;
@@ -203,8 +240,12 @@
           .getElementById("disabled-user-search")
           .value.trim()
           .toLowerCase();
+        const selectedRole = document.getElementById(
+          "disabled-user-role-filter",
+        ).value;
         const users = disabledUsers.filter((user) =>
-          `${user.user_id} ${user.username} ${user.first_name} ${user.last_name}`
+          (!selectedRole || user.role === selectedRole) &&
+          `${user.user_id} ${user.username} ${user.first_name} ${user.last_name} ${user.role}`
             .toLowerCase()
             .includes(query),
         );
@@ -212,21 +253,30 @@
         table.replaceChildren();
         document.getElementById("disabled-user-count").textContent =
           `${disabledUsers.length} บัญชี`;
+        const pageCount = Math.max(
+          1,
+          Math.ceil(users.length / disabledUsersPerPage),
+        );
+        disabledUserPage = Math.min(disabledUserPage, pageCount);
+        const startIndex = (disabledUserPage - 1) * disabledUsersPerPage;
+        const pageUsers = users.slice(
+          startIndex,
+          startIndex + disabledUsersPerPage,
+        );
 
-        if (!users.length) {
+        if (!pageUsers.length) {
           const row = document.createElement("tr");
           const cell = document.createElement("td");
-          cell.colSpan = 5;
+          cell.colSpan = 7;
           cell.className = "text-center text-muted py-4";
-          cell.textContent = query
-            ? "ไม่พบรายชื่อที่ค้นหา"
-            : "ไม่มีบัญชีที่ปิดใช้งาน";
+          cell.textContent = users.length
+            ? "ไม่มีบัญชีในหน้านี้"
+            : query || selectedRole
+              ? "ไม่พบรายชื่อที่ตรงกับเงื่อนไข"
+              : "ไม่มีบัญชีที่ปิดใช้งาน";
           row.append(cell);
           table.append(row);
-          return;
-        }
-
-        users.forEach((user) => {
+        } else pageUsers.forEach((user) => {
           const row = document.createElement("tr");
           const values = [
             user.user_id,
@@ -239,6 +289,19 @@
             cell.textContent = value;
             row.append(cell);
           });
+          const disabledAtCell = document.createElement("td");
+          disabledAtCell.textContent = user.disabled_at
+            ? new Intl.DateTimeFormat("th-TH", {
+                dateStyle: "medium",
+                timeStyle: "short",
+              }).format(new Date(user.disabled_at))
+            : "ไม่มีข้อมูล";
+          disabledAtCell.className = "disabled-user-date";
+          row.append(disabledAtCell);
+          const reasonCell = document.createElement("td");
+          reasonCell.className = "disabled-user-reason";
+          reasonCell.textContent = user.disabled_reason || "ไม่มีข้อมูล";
+          row.append(reasonCell);
           const actionCell = document.createElement("td");
           actionCell.className = "text-end";
           const activateButton = document.createElement("button");
@@ -252,6 +315,27 @@
           row.append(actionCell);
           table.append(row);
         });
+        document.getElementById("disabled-user-result-count").textContent =
+          `แสดง ${pageUsers.length} จาก ${users.length} บัญชี`;
+        document.getElementById("disabled-user-page-number").textContent =
+          `${disabledUserPage} / ${pageCount}`;
+        document.getElementById("disabled-user-previous-page").disabled =
+          disabledUserPage <= 1;
+        document.getElementById("disabled-user-next-page").disabled =
+          disabledUserPage >= pageCount;
+      }
+
+      function populateDisabledUserRoleFilter() {
+        const select = document.getElementById("disabled-user-role-filter");
+        const selectedRole = select.value;
+        const roles = [...new Set(disabledUsers.map((user) => user.role))].sort(
+          (first, second) => first.localeCompare(second),
+        );
+        select.replaceChildren(new Option("ทุก Role", ""));
+        roles.forEach((role) =>
+          select.add(new Option(role.toUpperCase(), role)),
+        );
+        if (roles.includes(selectedRole)) select.value = selectedRole;
       }
 
       function openActivateModal(userId) {
@@ -304,7 +388,30 @@
 
       document
         .getElementById("disabled-user-search")
-        .addEventListener("input", renderDisabledUsers);
+        .addEventListener("input", () => {
+          disabledUserPage = 1;
+          renderDisabledUsers();
+        });
+      document
+        .getElementById("disabled-user-role-filter")
+        .addEventListener("change", () => {
+          disabledUserPage = 1;
+          renderDisabledUsers();
+        });
+      document
+        .getElementById("disabled-user-previous-page")
+        .addEventListener("click", () => {
+          disabledUserPage = Math.max(1, disabledUserPage - 1);
+          renderDisabledUsers();
+          window.scrollTo({ top: 0, behavior: "smooth" });
+        });
+      document
+        .getElementById("disabled-user-next-page")
+        .addEventListener("click", () => {
+          disabledUserPage += 1;
+          renderDisabledUsers();
+          window.scrollTo({ top: 0, behavior: "smooth" });
+        });
       document.addEventListener("keydown", (event) => {
         if (event.key === "Escape" && pendingActivationId !== null)
           closeActivateModal();

@@ -136,7 +136,9 @@ async function ensureSalesSellerColumn() {
     ADD COLUMN IF NOT EXISTS work_status VARCHAR(16) NOT NULL DEFAULT 'working',
     ADD COLUMN IF NOT EXISTS is_protected BOOLEAN NOT NULL DEFAULT false,
     ADD COLUMN IF NOT EXISTS is_active BOOLEAN NOT NULL DEFAULT true,
-    ADD COLUMN IF NOT EXISTS is_deleted BOOLEAN NOT NULL DEFAULT false
+    ADD COLUMN IF NOT EXISTS is_deleted BOOLEAN NOT NULL DEFAULT false,
+    ADD COLUMN IF NOT EXISTS disabled_at TIMESTAMPTZ,
+    ADD COLUMN IF NOT EXISTS disabled_reason VARCHAR(500)
   `);
   await pool.query(`
     CREATE TABLE IF NOT EXISTS user_presence (
@@ -5057,7 +5059,11 @@ app.get("/api/users", requireLogin, requireAdmin, async (req, res) => {
 app.get("/api/users/disabled", requireLogin, requireAdmin, async (req, res) => {
   try {
     const result = await pool.query(
-      "SELECT user_id, username, first_name, last_name, role FROM users WHERE is_active = false AND is_deleted = false ORDER BY user_id ASC",
+      `SELECT user_id, username, first_name, last_name, role,
+              disabled_at, disabled_reason
+       FROM users
+       WHERE is_active = false AND is_deleted = false
+       ORDER BY user_id ASC`,
     );
     res.json(result.rows);
   } catch (err) {
@@ -5500,8 +5506,15 @@ app.patch(
   async (req, res) => {
     const { id } = req.params;
     const isActive = req.body?.is_active;
+    const disabledReason =
+      typeof req.body?.reason === "string" ? req.body.reason.trim() : "";
     if (typeof isActive !== "boolean") {
       return res.status(400).json({ message: "สถานะผู้ใช้ไม่ถูกต้อง" });
+    }
+    if (!isActive && (!disabledReason || disabledReason.length > 500)) {
+      return res.status(400).json({
+        message: "กรุณาระบุสาเหตุการปิดบัญชี (ไม่เกิน 500 ตัวอักษร)",
+      });
     }
     if (!isActive && Number(id) === req.session.user.id) {
       return res.status(400).json({
@@ -5511,10 +5524,13 @@ app.patch(
 
     try {
       const result = await pool.query(
-        `UPDATE users SET is_active = $1
+        `UPDATE users
+         SET is_active = $1,
+             disabled_at = CASE WHEN $1 = false THEN NOW() ELSE disabled_at END,
+             disabled_reason = CASE WHEN $1 = false THEN $3 ELSE disabled_reason END
          WHERE user_id = $2 AND is_protected = false AND is_deleted = false
-         RETURNING user_id, username, role, is_active`,
-        [isActive, id],
+         RETURNING user_id, username, role, is_active, disabled_at, disabled_reason`,
+        [isActive, id, isActive ? null : disabledReason],
       );
       if (!result.rows.length) {
         const existingUser = await pool.query(
@@ -5542,7 +5558,11 @@ app.patch(
         action: isActive ? "user.activated" : "user.deactivated",
         entityType: "user",
         entityId: id,
-        details: { username: user.username, role: user.role },
+        details: {
+          username: user.username,
+          role: user.role,
+          ...(isActive ? {} : { reason: user.disabled_reason }),
+        },
       });
       res.json({
         message: isActive ? "เปิดใช้งานผู้ใช้แล้ว" : "ปิดใช้งานผู้ใช้แล้ว",
