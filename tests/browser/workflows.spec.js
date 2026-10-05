@@ -1,4 +1,5 @@
 const { test, expect } = require("@playwright/test");
+const fs = require("node:fs/promises");
 
 const stocktakeUserId = 7;
 
@@ -168,6 +169,7 @@ test("authenticated sidebar branding uses the configured shop name", async ({
       icon: iconBounds.left + iconBounds.width / 2,
     };
   });
+
   expect(Math.abs(centers.link - centers.icon)).toBeLessThan(1);
   await receivingLink.hover();
   await expect(receivingIcon).toHaveCSS("filter", /drop-shadow/);
@@ -207,6 +209,105 @@ test("authenticated sidebar branding uses the configured shop name", async ({
   await expect(purchasingLink.locator(".nav-menu-item-icon")).toHaveCSS(
     "width",
     "36px",
+  );
+});
+
+test("audit log filters activities, paginates results, and exports CSV", async ({
+  page,
+}) => {
+  const now = Date.now();
+  const auditLogs = Array.from({ length: 26 }, (_, index) => ({
+    log_id: index + 1,
+    action: index === 25 ? "product.created" : "checkout.completed",
+    entity_type: index === 25 ? "product" : "sale",
+    entity_id: index + 1,
+    details:
+      index === 25
+        ? { productName: "Notebook", sku: "NB-51" }
+        : { itemCount: 2, totalQuantity: 3, totalAmount: 120 },
+    created_at: new Date(now - index * 60000).toISOString(),
+    username: index % 2 ? "cashier_b" : "cashier_a",
+  }));
+  const requests = await mockApi(
+    page,
+    permissions({ can_manage_users: true }),
+    async ({ path, url }) => {
+      if (path === "/api/users") {
+        return {
+          body: [
+            {
+              user_id: 11,
+              username: "cashier_a",
+              first_name: "Cashier",
+              last_name: "A",
+            },
+            {
+              user_id: 12,
+              username: "cashier_b",
+              first_name: "Cashier",
+              last_name: "B",
+            },
+          ],
+        };
+      }
+      if (path === "/api/audit-logs") {
+        const action = url.searchParams.get("action");
+        const username = url.searchParams.get("username");
+        return {
+          body: auditLogs.filter(
+            (log) =>
+              (!action || log.action === action) &&
+              (!username || log.username === username),
+          ),
+        };
+      }
+      return undefined;
+    },
+  );
+
+  await page.goto("/audit-log.html");
+  await expect(page.locator("#audit-total-count")).toHaveText("26");
+  await expect(page.locator("#audit-latest-action")).toHaveText("ขายสินค้า");
+  await expect(page.locator("#audit-latest-time")).toContainText("cashier_a");
+  await expect(page.locator("#audit-log-body tr")).toHaveCount(25);
+  await expect(page.locator(".nav-menu-item[aria-current='page']")).toHaveAttribute(
+    "href",
+    "/audit-log.html",
+  );
+
+  await page.locator("#audit-next").click();
+  await expect(page.locator("#audit-log-body tr")).toHaveCount(1);
+  await page.locator("#audit-action-filter").selectOption("product.created");
+  await page.locator("#audit-filter-form button[type='submit']").click();
+  await expect(page.locator("#audit-total-count")).toHaveText("1");
+  await expect(page.locator("#audit-log-body")).toContainText("Notebook");
+  expect(
+    requests.some(
+      (request) =>
+        request.path === "/api/audit-logs" &&
+        new URL(request.url).searchParams.get("limit") === "5000",
+    ),
+  ).toBe(true);
+
+  const downloadPromise = page.waitForEvent("download");
+  await page.locator("#audit-export").click();
+  const download = await downloadPromise;
+  expect(download.suggestedFilename()).toBe(
+    "audit-log-product-created-all-time.csv",
+  );
+  const csv = await fs.readFile(await download.path(), "utf8");
+  expect(csv).toContain("กิจกรรม");
+  expect(csv).toContain("เพิ่มสินค้า");
+  expect(csv).toContain("Notebook");
+
+  await page.locator("#audit-period-filter").selectOption("month");
+  await page.locator("#audit-date-filter").fill("2026-10");
+  await page.locator("#audit-filter-form button[type='submit']").click();
+  const monthlyDownloadPromise = page.waitForEvent("download");
+  await page.locator("#audit-export").click();
+  const monthlyDownload = await monthlyDownloadPromise;
+  expect(monthlyDownload.suggestedFilename()).toBe(
+    "audit-log-product-created-month-2026-10.csv",
   );
 });
 

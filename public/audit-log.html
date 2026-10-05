@@ -1,0 +1,205 @@
+<!doctype html>
+<html lang="th">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>ALLin shop | Audit Log</title>
+    <link rel="icon" type="image/png" href="/logo.png" />
+    <link href="/vendor/bootstrap-5.3.0.min.css" rel="stylesheet" />
+    <link rel="stylesheet" href="/styles.css" />
+    <script src="/nav-menu.js" defer></script>
+    <script src="/formatters.js"></script>
+    <script src="/audit-log.js" defer></script>
+  </head>
+  <body class="bg-light audit-page" style="visibility: hidden">
+    <nav class="navbar navbar-dark">
+      <div class="container">
+        <a
+          href="/index.html"
+          class="navbar-brand text-decoration-none d-flex align-items-center gap-2"
+        >
+          <img src="/logo.png" class="navbar-logo-img" alt="ALLin Shop" />
+          <span class="shop-name-text">ALLin shop</span>
+        </a>
+        <div class="navbar-actions text-white d-flex align-items-center gap-2">
+          <a href="/users.html" class="nav-link-btn">Staff Management</a>
+        </div>
+        <div class="navbar-account text-white d-flex align-items-center gap-2">
+          <span>User: <strong id="audit-user-display">loading...</strong></span>
+          <button onclick="logout()" class="btn btn-outline-light btn-sm">
+            Sign out
+          </button>
+        </div>
+      </div>
+    </nav>
+
+    <main class="audit-workspace page-enter">
+      <header class="audit-page-heading">
+        <div>
+          <span class="audit-eyebrow">SECURITY &amp; OPERATIONS</span>
+          <h1>ประวัติกิจกรรม</h1>
+          <p>
+            ตรวจสอบรายการเปลี่ยนแปลงและกิจกรรมสำคัญในระบบ พร้อมค้นหาและส่งออก
+          </p>
+        </div>
+        <button id="audit-refresh" class="audit-secondary-button" type="button">
+          <span aria-hidden="true">↻</span> รีเฟรชข้อมูล
+        </button>
+      </header>
+
+      <section class="audit-metrics" aria-label="สรุปประวัติกิจกรรม">
+        <article class="audit-metric-card">
+          <span class="audit-metric-icon audit-icon-teal" aria-hidden="true"
+            >≋</span
+          >
+          <div>
+            <span class="audit-metric-label">รายการที่พบ</span>
+            <strong id="audit-total-count">—</strong>
+            <small>ตามตัวกรองปัจจุบัน</small>
+          </div>
+        </article>
+        <article class="audit-metric-card">
+          <span class="audit-metric-icon audit-icon-blue" aria-hidden="true"
+            >⌁</span
+          >
+          <div>
+            <span class="audit-metric-label">ประเภทกิจกรรม</span>
+            <strong id="audit-action-count">—</strong>
+            <small>ประเภทที่แตกต่างกัน</small>
+          </div>
+        </article>
+        <article class="audit-metric-card">
+          <span class="audit-metric-icon audit-icon-coral" aria-hidden="true"
+            >♙</span
+          >
+          <div>
+            <span class="audit-metric-label">ผู้ทำรายการ</span>
+            <strong id="audit-actor-count">—</strong>
+            <small>ผู้ใช้และระบบ</small>
+          </div>
+        </article>
+        <article class="audit-metric-card audit-latest-card">
+          <span class="audit-metric-icon audit-icon-lime" aria-hidden="true"
+            >◷</span
+          >
+          <div>
+            <span class="audit-metric-label">กิจกรรมล่าสุด</span>
+            <strong id="audit-latest-action">—</strong>
+            <small id="audit-latest-time">—</small>
+          </div>
+        </article>
+      </section>
+
+      <section class="audit-panel" aria-labelledby="audit-filter-title">
+        <div class="audit-panel-heading">
+          <div>
+            <span class="audit-section-kicker">ค้นหาและกรอง</span>
+            <h2 id="audit-filter-title">เลือกเงื่อนไขการตรวจสอบ</h2>
+          </div>
+          <button id="audit-reset" class="audit-text-button" type="button">
+            ล้างตัวกรอง
+          </button>
+        </div>
+        <form id="audit-filter-form" class="audit-filter-grid">
+          <label class="audit-field audit-field-search">
+            <span>ค้นหาข้อมูล</span>
+            <input
+              id="audit-search"
+              class="form-control"
+              type="search"
+              placeholder="ชื่อผู้ใช้ กิจกรรม หรือรายละเอียด"
+              autocomplete="off"
+            />
+          </label>
+          <label class="audit-field">
+            <span>ผู้ทำรายการ</span>
+            <select id="audit-user-filter" class="form-select">
+              <option value="">ทุกคน</option>
+            </select>
+          </label>
+          <label class="audit-field">
+            <span>ประเภทกิจกรรม</span>
+            <select id="audit-action-filter" class="form-select">
+              <option value="">ทุกกิจกรรม</option>
+            </select>
+          </label>
+          <label class="audit-field">
+            <span>ช่วงเวลา</span>
+            <select id="audit-period-filter" class="form-select">
+              <option value="all">ทั้งหมด</option>
+              <option value="day">รายวัน</option>
+              <option value="month">รายเดือน</option>
+              <option value="year">รายปี</option>
+            </select>
+          </label>
+          <label id="audit-date-field" class="audit-field audit-date-field" hidden>
+            <span id="audit-date-label">วันที่</span>
+            <input id="audit-date-filter" class="form-control" type="date" />
+          </label>
+          <div class="audit-filter-actions">
+            <button class="audit-primary-button" type="submit">
+              ใช้ตัวกรอง
+            </button>
+            <button
+              id="audit-export"
+              class="audit-export-button"
+              type="button"
+            >
+              <span aria-hidden="true">↓</span> ส่งออก CSV
+            </button>
+          </div>
+        </form>
+        <div
+          id="audit-status"
+          class="audit-status"
+          role="status"
+          aria-live="polite"
+          hidden
+        ></div>
+      </section>
+
+      <section class="audit-panel audit-table-panel">
+        <div class="audit-table-heading">
+          <div>
+            <span class="audit-section-kicker">บันทึกระบบ</span>
+            <h2>รายการกิจกรรม</h2>
+          </div>
+          <span id="audit-result-range" class="audit-result-range"></span>
+        </div>
+        <div class="audit-table-scroll">
+          <table class="audit-table">
+            <thead>
+              <tr>
+                <th scope="col">วันและเวลา</th>
+                <th scope="col">ผู้ทำรายการ</th>
+                <th scope="col">กิจกรรม</th>
+                <th scope="col">รายการที่เกี่ยวข้อง</th>
+                <th scope="col">รายละเอียด</th>
+              </tr>
+            </thead>
+            <tbody id="audit-log-body">
+              <tr>
+                <td colspan="5" class="audit-empty">กำลังโหลดข้อมูล...</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <footer class="audit-table-footer">
+          <span id="audit-page-description">แสดง 0 รายการ</span>
+          <div class="audit-pagination">
+            <button id="audit-previous" type="button" aria-label="หน้าก่อนหน้า">
+              ‹
+            </button>
+            <span id="audit-page-number">1 / 1</span>
+            <button id="audit-next" type="button" aria-label="หน้าถัดไป">
+              ›
+            </button>
+          </div>
+        </footer>
+      </section>
+      <p class="audit-data-note">
+        แสดงข้อมูลล่าสุดไม่เกิน 5,000 รายการ · ไฟล์ CSV จะส่งออกผลลัพธ์ทั้งหมดตามตัวกรอง
+      </p>
+    </main>
+  </body>
+</html>

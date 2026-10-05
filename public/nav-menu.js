@@ -62,6 +62,13 @@
       permission: "can_manage_users",
     },
     {
+      key: "audit",
+      path: "/audit-log.html",
+      label: "Audit Log",
+      group: "admin",
+      permission: "can_manage_users",
+    },
+    {
       key: "returns",
       path: "/return-requests.html",
       label: "Return Requests",
@@ -93,6 +100,7 @@
     "/receiving.html": { group: "คลังสินค้า", title: "Receiving" },
     "/sales.html": { group: "รายงาน", title: "Sales Reports" },
     "/users.html": { group: "จัดการ", title: "Staff Management" },
+    "/audit-log.html": { group: "จัดการ", title: "Audit Log" },
     "/disabled-users.html": { group: "จัดการ", title: "Disabled Users" },
     "/return-requests.html": { group: "จัดการ", title: "Return Requests" },
     "/product-delete-requests.html": {
@@ -135,6 +143,12 @@
           d: "M3.5 20v-1a5.5 5.5 0 0 1 11 0v1m1-10a3 3 0 1 0 0-6m2 9a5 5 0 0 1 3 4.6v1.4",
         },
       ],
+    ],
+    "/audit-log.html": [
+      ["path", { d: "M4 5h16M4 12h16M4 19h16" }],
+      ["circle", { cx: "8", cy: "5", r: "1.5" }],
+      ["circle", { cx: "15", cy: "12", r: "1.5" }],
+      ["circle", { cx: "10", cy: "19", r: "1.5" }],
     ],
     "/return-requests.html": [
       ["path", { d: "M4 10a8 8 0 1 1 2.4 5.7M4 4v6h6" }],
