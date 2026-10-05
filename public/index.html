@@ -264,6 +264,33 @@
                 <tbody id="product-list"></tbody>
               </table>
             </div>
+            <footer class="inventory-pagination" aria-label="แบ่งหน้ารายการสินค้า">
+              <span
+                id="inventory-page-description"
+                role="status"
+                aria-live="polite"
+                >แสดง 0 จาก 0 รายการ</span
+              >
+              <div class="inventory-pagination-controls">
+                <button
+                  id="inventory-previous-page"
+                  type="button"
+                  aria-label="สินค้าหน้าก่อนหน้า"
+                  disabled
+                >
+                  ‹
+                </button>
+                <span id="inventory-page-number">1 / 1</span>
+                <button
+                  id="inventory-next-page"
+                  type="button"
+                  aria-label="สินค้าหน้าถัดไป"
+                  disabled
+                >
+                  ›
+                </button>
+              </div>
+            </footer>
           </div>
         </div>
       </div>
@@ -546,6 +573,8 @@
       let globalCategories = [];
       let canViewInventoryValue = false;
       let dashboardStockFilter = "";
+      let inventoryPage = 1;
+      const inventoryPageSize = 10;
 
       fetch("/api/me")
         .then((res) => res.json())
@@ -942,6 +971,7 @@
                 dashboardStockFilter === row.dataset.stockFilter
                   ? ""
                   : row.dataset.stockFilter;
+              inventoryPage = 1;
               renderDashboardInsights(products);
               filterProducts();
             };
@@ -988,7 +1018,7 @@
         const productRows = document.querySelectorAll(
           "#product-list tr.product-row",
         );
-        let visibleCount = 0;
+        const matchingRows = [];
         productRows.forEach((row) => {
           const matchesText = row.dataset.search.toLowerCase().includes(query);
           const matchesCategory =
@@ -996,10 +1026,23 @@
           const matchesStock =
             !dashboardStockFilter ||
             row.dataset.stockStatus === dashboardStockFilter;
-          const isVisible = matchesText && matchesCategory && matchesStock;
-          row.style.display = isVisible ? "" : "none";
-          if (isVisible) visibleCount += 1;
+          if (matchesText && matchesCategory && matchesStock) {
+            matchingRows.push(row);
+          }
         });
+        const pageCount = Math.max(
+          1,
+          Math.ceil(matchingRows.length / inventoryPageSize),
+        );
+        inventoryPage = Math.min(inventoryPage, pageCount);
+        const pageStart = (inventoryPage - 1) * inventoryPageSize;
+        const pageRows = new Set(
+          matchingRows.slice(pageStart, pageStart + inventoryPageSize),
+        );
+        productRows.forEach((row) => {
+          row.style.display = pageRows.has(row) ? "" : "none";
+        });
+        const visibleCount = matchingRows.length;
         const emptyRow = document.querySelector(
           "#product-list tr.inventory-empty-state",
         );
@@ -1015,20 +1058,64 @@
               : "เพิ่มสินค้าใหม่จากหน้า Purchasing เพื่อเริ่มจัดการสต็อก";
           emptyRow
             .querySelector("a")
-            .classList.toggle("d-none", Boolean(query || category));
+            .classList.toggle(
+              "d-none",
+              Boolean(query || category || dashboardStockFilter),
+            );
         }
         document.getElementById("product-result-count").textContent =
-          query || category
-            ? `${visibleCount} จาก ${productRows.length} รายการ`
-            : `${visibleCount} รายการ`;
+          `${visibleCount} รายการ`;
+        document.getElementById("inventory-page-description").textContent =
+          `แสดง ${pageRows.size} จาก ${visibleCount} รายการ`;
+        document.getElementById("inventory-page-number").textContent =
+          `${inventoryPage} / ${pageCount}`;
+        document.getElementById("inventory-previous-page").disabled =
+          inventoryPage <= 1;
+        document.getElementById("inventory-next-page").disabled =
+          inventoryPage >= pageCount;
       }
 
       document
         .getElementById("product-search")
-        .addEventListener("input", filterProducts);
+        .addEventListener("input", () => {
+          inventoryPage = 1;
+          filterProducts();
+        });
       document
         .getElementById("product-category-filter")
-        .addEventListener("change", filterProducts);
+        .addEventListener("change", () => {
+          inventoryPage = 1;
+          filterProducts();
+        });
+      function scrollToInventoryProductStart() {
+        const firstVisibleRow = [
+          ...document.querySelectorAll("#product-list tr.product-row"),
+        ].find((row) => row.style.display !== "none");
+        if (!firstVisibleRow) return;
+        const fixedHeaderHeight =
+          document.querySelector(".app-topbar")?.getBoundingClientRect()
+            .height || 0;
+        const targetTop =
+          window.scrollY +
+          firstVisibleRow.getBoundingClientRect().top -
+          fixedHeaderHeight -
+          16;
+        window.scrollTo({ top: Math.max(0, targetTop), behavior: "smooth" });
+      }
+      document
+        .getElementById("inventory-previous-page")
+        .addEventListener("click", () => {
+          inventoryPage = Math.max(1, inventoryPage - 1);
+          filterProducts();
+          scrollToInventoryProductStart();
+        });
+      document
+        .getElementById("inventory-next-page")
+        .addEventListener("click", () => {
+          inventoryPage += 1;
+          filterProducts();
+          scrollToInventoryProductStart();
+        });
 
       function exportProductsCsv() {
         const headers = [

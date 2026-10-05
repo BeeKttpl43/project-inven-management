@@ -120,6 +120,36 @@
                 </select>
               </div>
               <div class="row g-3" id="pos-product-grid"></div>
+              <footer
+                class="pos-product-pagination"
+                aria-label="แบ่งหน้ารายการสินค้า"
+              >
+                <span
+                  id="pos-product-page-description"
+                  role="status"
+                  aria-live="polite"
+                  >แสดง 0 จาก 0 รายการ</span
+                >
+                <div class="pos-product-pagination-controls">
+                  <button
+                    id="pos-product-previous-page"
+                    type="button"
+                    aria-label="สินค้าหน้าก่อนหน้า"
+                    disabled
+                  >
+                    ‹
+                  </button>
+                  <span id="pos-product-page-number">1 / 1</span>
+                  <button
+                    id="pos-product-next-page"
+                    type="button"
+                    aria-label="สินค้าหน้าถัดไป"
+                    disabled
+                  >
+                    ›
+                  </button>
+                </div>
+              </footer>
             </div>
           </div>
         </div>
@@ -287,26 +317,54 @@
 
       <div id="sales-history" class="card mt-4 mb-5">
         <div
-          class="card-header bg-white py-3 d-flex justify-content-between align-items-center"
+          class="card-header bg-white py-3 d-flex justify-content-between align-items-center flex-wrap gap-3"
         >
           <h5 class="mb-0">ประวัติการขายล่าสุด</h5>
-          <div class="sales-search d-flex gap-2">
+          <div class="sales-history-filters">
             <input
               id="sale-search"
               type="number"
               min="1"
               class="form-control form-control-sm"
               placeholder="ค้นหาเลขบิล"
-              onkeydown="if (event.key === 'Enter') loadSales();"
+              aria-label="ค้นหาเลขบิล"
             />
-            <button class="btn btn-sm btn-primary" onclick="loadSales()">
+            <select
+              id="sales-period-filter"
+              class="form-select form-select-sm"
+              aria-label="กรองประวัติการขายตามช่วงเวลา"
+            >
+              <option value="all">ทุกช่วงเวลา</option>
+              <option value="day">รายวัน</option>
+              <option value="month">รายเดือน</option>
+              <option value="year">รายปี</option>
+            </select>
+            <label id="sales-date-filter-wrap" hidden>
+              <span id="sales-date-filter-label" class="visually-hidden"
+                >วันที่</span
+              >
+              <input
+                id="sales-date-filter"
+                class="form-control form-control-sm"
+                type="date"
+                aria-label="เลือกวันที่สำหรับกรองการขาย"
+              />
+            </label>
+            <button
+              id="sales-filter-button"
+              class="btn btn-sm btn-primary"
+              type="button"
+              onclick="loadSales()"
+            >
               ค้นหา
             </button>
             <button
+              id="sales-clear-filters"
               class="btn btn-sm btn-light border"
+              type="button"
               onclick="clearSaleSearch()"
             >
-              ทั้งหมด
+              ล้างตัวกรอง
             </button>
           </div>
         </div>
@@ -326,6 +384,30 @@
             <tbody id="sales-list"></tbody>
           </table>
         </div>
+        <footer class="sales-history-pagination" aria-label="แบ่งหน้าประวัติการขาย">
+          <span id="sales-page-description" role="status" aria-live="polite"
+            >แสดง 0 จาก 0 บิล</span
+          >
+          <div class="sales-history-pagination-controls">
+            <button
+              id="sales-previous-page"
+              type="button"
+              aria-label="ประวัติการขายหน้าก่อนหน้า"
+              disabled
+            >
+              ‹
+            </button>
+            <span id="sales-page-number">1 / 1</span>
+            <button
+              id="sales-next-page"
+              type="button"
+              aria-label="ประวัติการขายหน้าถัดไป"
+              disabled
+            >
+              ›
+            </button>
+          </div>
+        </footer>
       </div>
     </div>
     <div
@@ -397,6 +479,12 @@
     <script>
       let cart = [];
       let productsList = [];
+      let posProductPage = 1;
+      const posProductsPerPage = 6;
+      let salesHistory = [];
+      let salesHistoryPage = 1;
+      let salesHistoryRequestId = 0;
+      const salesHistoryPageSize = 10;
       let canManageInventory = false;
       let canRequestReturn = false;
       let cancellingSaleId = null;
@@ -412,8 +500,14 @@
 
       const productSearch = document.getElementById("pos-product-search");
       const categoryFilter = document.getElementById("pos-category-filter");
-      productSearch.addEventListener("input", renderPOSProducts);
-      categoryFilter.addEventListener("change", renderPOSProducts);
+      productSearch.addEventListener("input", () => {
+        posProductPage = 1;
+        renderPOSProducts();
+      });
+      categoryFilter.addEventListener("change", () => {
+        posProductPage = 1;
+        renderPOSProducts();
+      });
 
       fetch("/api/me")
         .then((res) => res.json())
@@ -616,11 +710,21 @@
         const grid = document.getElementById("pos-product-grid");
         document.getElementById("product-result-count").textContent =
           `${filteredProducts.length} รายการ`;
-        grid.innerHTML = filteredProducts.length
-          ? filteredProducts
+        const pageCount = Math.max(
+          1,
+          Math.ceil(filteredProducts.length / posProductsPerPage),
+        );
+        posProductPage = Math.min(posProductPage, pageCount);
+        const pageStart = (posProductPage - 1) * posProductsPerPage;
+        const pageProducts = filteredProducts.slice(
+          pageStart,
+          pageStart + posProductsPerPage,
+        );
+        grid.innerHTML = pageProducts.length
+          ? pageProducts
               .map(
                 (p) => `
-              <div class="col-md-6">
+              <div class="col-md-6 pos-product-card">
                 <div class="card h-100 ${p.current_stock <= 0 ? "bg-light text-muted" : ""}">
                   <div class="card-body">
                     <h6 class="card-title">${p.product_name}</h6>
@@ -638,7 +742,46 @@
               )
               .join("")
           : '<div class="col-12"><div class="pos-empty-state"><span>⌕</span><strong>ไม่พบสินค้าที่ค้นหา</strong><small>ลองใช้ชื่อสินค้า, SKU หรือเปลี่ยนหมวดหมู่</small></div></div>';
+        document.getElementById("pos-product-page-description").textContent =
+          `แสดง ${pageProducts.length} จาก ${filteredProducts.length} รายการ`;
+        document.getElementById("pos-product-page-number").textContent =
+          `${posProductPage} / ${pageCount}`;
+        document.getElementById("pos-product-previous-page").disabled =
+          posProductPage <= 1;
+        document.getElementById("pos-product-next-page").disabled =
+          posProductPage >= pageCount;
       }
+
+      function scrollToPOSProductStart() {
+        const firstCard = document.querySelector(
+          "#pos-product-grid .pos-product-card",
+        );
+        if (!firstCard) return;
+        const fixedHeaderHeight =
+          document.querySelector(".app-topbar")?.getBoundingClientRect()
+            .height || 0;
+        const targetTop =
+          window.scrollY +
+          firstCard.getBoundingClientRect().top -
+          fixedHeaderHeight -
+          16;
+        window.scrollTo({ top: Math.max(0, targetTop), behavior: "smooth" });
+      }
+
+      document
+        .getElementById("pos-product-previous-page")
+        .addEventListener("click", () => {
+          posProductPage = Math.max(1, posProductPage - 1);
+          renderPOSProducts();
+          scrollToPOSProductStart();
+        });
+      document
+        .getElementById("pos-product-next-page")
+        .addEventListener("click", () => {
+          posProductPage += 1;
+          renderPOSProducts();
+          scrollToPOSProductStart();
+        });
 
       function loadSalesSummary() {
         fetch("/api/sales-summary", { cache: "no-store" })
@@ -667,35 +810,151 @@
       }
 
       function loadSales() {
+        const requestId = ++salesHistoryRequestId;
         const saleId = document.getElementById("sale-search").value.trim();
-        const query = saleId
-          ? `?limit=10&sale_id=${encodeURIComponent(saleId)}`
-          : "?limit=10";
-        fetch(`/api/sales${query}`, { cache: "no-store" })
+        const period = document.getElementById("sales-period-filter").value;
+        const dateValue = document.getElementById("sales-date-filter").value;
+        if (period !== "all" && !dateValue) {
+          showToast("กรุณาเลือกช่วงเวลาที่ต้องการค้นหา", "error");
+          return;
+        }
+        const date =
+          period === "month"
+            ? `${dateValue}-01`
+            : period === "year"
+              ? `${dateValue}-01-01`
+              : dateValue;
+        const query = new URLSearchParams({
+          limit: "5000",
+          period,
+          date: period === "all" ? "" : date,
+        });
+        if (saleId) query.set("sale_id", saleId);
+        const filterButton = document.getElementById("sales-filter-button");
+        filterButton.disabled = true;
+        fetch(`/api/sales?${query}`, { cache: "no-store" })
           .then(async (res) => {
             const sales = await res.json();
             if (!res.ok)
               throw new Error(sales.message || "โหลดประวัติการขายไม่สำเร็จ");
+            if (!Array.isArray(sales))
+              throw new Error("รูปแบบข้อมูลประวัติการขายไม่ถูกต้อง");
             return sales;
           })
           .then((sales) => {
-            document.getElementById("sales-list").innerHTML = sales.length
-              ? sales
-                  .map(
-                    (sale) =>
-                      `<tr><td><strong>#${sale.sale_id}</strong>${sale.status === "cancelled" ? '<span class="badge bg-danger ms-2">ยกเลิกบิล</span>' : sale.status === "partially_returned" ? '<span class="badge bg-warning text-dark ms-2">คืนบางส่วน</span>' : sale.status === "returned" ? '<span class="badge bg-secondary ms-2">คืนครบแล้ว</span>' : ""}</td><td><small>${new Date(sale.created_at).toLocaleString("th-TH")}</small></td><td>${sale.seller_username || "ไม่ระบุ"}</td><td>${sale.item_count} รายการ</td><td>${sale.total_quantity} ชิ้น</td><td class="text-end fw-bold ${sale.status === "cancelled" ? "text-muted text-decoration-line-through" : "text-success"}">${formatMoney(sale.total_amount)}</td><td class="text-end"><button class="btn btn-sm btn-outline-primary" onclick="viewSale(${sale.sale_id})">ดูบิล</button> ${sale.status !== "cancelled" && sale.status !== "returned" ? `<button class="btn btn-sm btn-outline-secondary" onclick="prepareReceipt(${sale.sale_id})">ใบเสร็จ</button>${canManageInventory && sale.status === "completed" ? ` <button class="btn btn-sm btn-outline-danger" onclick="cancelSale(${sale.sale_id})">ยกเลิกบิล</button>` : ""}${canRequestReturn && ["completed", "partially_returned"].includes(sale.status) ? ` <button class="btn btn-sm btn-outline-warning" onclick="openReturnModal(${sale.sale_id})">${canManageInventory ? "คืนสินค้า" : "ขอคืนสินค้า"}</button>` : ""}` : ""}</td></tr>`,
-                  )
-                  .join("")
-              : `<tr><td colspan="7" class="text-center text-muted py-4">${saleId ? `ไม่พบบิลเลขที่ #${saleId}` : "ยังไม่มีประวัติการขาย"}</td></tr>`;
+            if (requestId !== salesHistoryRequestId) return;
+            salesHistory = sales;
+            salesHistoryPage = 1;
+            renderSalesHistory();
           })
           .catch((error) => {
-            document.getElementById("sales-list").innerHTML =
-              `<tr><td colspan="7" class="text-center text-danger py-4">${error.message}</td></tr>`;
+            if (requestId !== salesHistoryRequestId) return;
+            salesHistory = [];
+            renderSalesHistory(error.message);
+          })
+          .finally(() => {
+            if (requestId === salesHistoryRequestId) {
+              filterButton.disabled = false;
+            }
           });
       }
 
+      function renderSalesHistory(errorMessage = "") {
+        const saleId = document.getElementById("sale-search").value.trim();
+        const pageCount = Math.max(
+          1,
+          Math.ceil(salesHistory.length / salesHistoryPageSize),
+        );
+        salesHistoryPage = Math.min(salesHistoryPage, pageCount);
+        const start = (salesHistoryPage - 1) * salesHistoryPageSize;
+        const pageSales = salesHistory.slice(
+          start,
+          start + salesHistoryPageSize,
+        );
+        document.getElementById("sales-list").innerHTML = pageSales.length
+          ? pageSales
+              .map(
+            (sale, index) =>
+              `<tr${index === 0 ? ' class="sales-history-first-row"' : ""}><td><strong>#${sale.sale_id}</strong>${sale.status === "cancelled" ? '<span class="badge bg-danger ms-2">ยกเลิกบิล</span>' : sale.status === "partially_returned" ? '<span class="badge bg-warning text-dark ms-2">คืนบางส่วน</span>' : sale.status === "returned" ? '<span class="badge bg-secondary ms-2">คืนครบแล้ว</span>' : ""}</td><td><small>${new Date(sale.created_at).toLocaleString("th-TH")}</small></td><td>${sale.seller_username || "ไม่ระบุ"}</td><td>${sale.item_count} รายการ</td><td>${sale.total_quantity} ชิ้น</td><td class="text-end fw-bold ${sale.status === "cancelled" ? "text-muted text-decoration-line-through" : "text-success"}">${formatMoney(sale.total_amount)}</td><td class="text-end"><button class="btn btn-sm btn-outline-primary" onclick="viewSale(${sale.sale_id})">ดูบิล</button> ${sale.status !== "cancelled" && sale.status !== "returned" ? `<button class="btn btn-sm btn-outline-secondary" onclick="prepareReceipt(${sale.sale_id})">ใบเสร็จ</button>${canManageInventory && sale.status === "completed" ? ` <button class="btn btn-sm btn-outline-danger" onclick="cancelSale(${sale.sale_id})">ยกเลิกบิล</button>` : ""}${canRequestReturn && ["completed", "partially_returned"].includes(sale.status) ? ` <button class="btn btn-sm btn-outline-warning" onclick="openReturnModal(${sale.sale_id})">${canManageInventory ? "คืนสินค้า" : "ขอคืนสินค้า"}</button>` : ""}` : ""}</td></tr>`,
+              )
+              .join("")
+          : `<tr><td colspan="7" class="text-center ${errorMessage ? "text-danger" : "text-muted"} py-4">${errorMessage || (saleId ? `ไม่พบบิลเลขที่ #${saleId}` : "ไม่พบประวัติการขายในช่วงเวลานี้")}</td></tr>`;
+        document.getElementById("sales-page-description").textContent =
+          `แสดง ${pageSales.length} จาก ${salesHistory.length} บิล`;
+        document.getElementById("sales-page-number").textContent =
+          `${salesHistoryPage} / ${pageCount}`;
+        document.getElementById("sales-previous-page").disabled =
+          salesHistoryPage <= 1;
+        document.getElementById("sales-next-page").disabled =
+          salesHistoryPage >= pageCount;
+      }
+
+      function updateSalesDateFilter() {
+        const period = document.getElementById("sales-period-filter").value;
+        const dateWrap = document.getElementById("sales-date-filter-wrap");
+        const dateInput = document.getElementById("sales-date-filter");
+        const dateLabel = document.getElementById("sales-date-filter-label");
+        dateWrap.hidden = period === "all";
+        dateInput.required = period !== "all";
+        dateInput.type =
+          period === "month" ? "month" : period === "year" ? "number" : "date";
+        dateInput.min = period === "year" ? "2000" : "";
+        dateInput.max =
+          period === "year" ? String(new Date().getFullYear()) : "";
+        dateInput.placeholder = period === "year" ? "YYYY" : "";
+        dateLabel.textContent =
+          period === "month" ? "เดือน" : period === "year" ? "ปี" : "วันที่";
+        dateInput.setAttribute(
+          "aria-label",
+          `เลือก${dateLabel.textContent}สำหรับกรองการขาย`,
+        );
+      }
+
+      function scrollToSalesHistoryStart() {
+        const firstRow = document.querySelector(
+          "#sales-list tr.sales-history-first-row",
+        );
+        if (!firstRow) return;
+        const fixedHeaderHeight =
+          document.querySelector(".app-topbar")?.getBoundingClientRect()
+            .height || 0;
+        const targetTop =
+          window.scrollY +
+          firstRow.getBoundingClientRect().top -
+          fixedHeaderHeight -
+          16;
+        window.scrollTo({ top: Math.max(0, targetTop), behavior: "smooth" });
+      }
+
+      document
+        .getElementById("sales-period-filter")
+        .addEventListener("change", updateSalesDateFilter);
+      document
+        .getElementById("sale-search")
+        .addEventListener("keydown", (event) => {
+          if (event.key === "Enter") loadSales();
+        });
+      document
+        .getElementById("sales-previous-page")
+        .addEventListener("click", () => {
+          salesHistoryPage = Math.max(1, salesHistoryPage - 1);
+          renderSalesHistory();
+          scrollToSalesHistoryStart();
+        });
+      document
+        .getElementById("sales-next-page")
+        .addEventListener("click", () => {
+          salesHistoryPage += 1;
+          renderSalesHistory();
+          scrollToSalesHistoryStart();
+        });
+      updateSalesDateFilter();
+
       function clearSaleSearch() {
         document.getElementById("sale-search").value = "";
+        document.getElementById("sales-period-filter").value = "all";
+        document.getElementById("sales-date-filter").value = "";
+        updateSalesDateFilter();
         loadSales();
       }
 

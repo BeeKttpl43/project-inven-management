@@ -4279,8 +4279,17 @@ app.post(
 );
 
 app.get("/api/sales", requireLogin, requireSalesViewer, async (req, res) => {
-  const limit = Math.min(Math.max(Number(req.query.limit) || 20, 1), 100);
+  const requestedLimit = Number(req.query.limit) || 20;
+  const limit = Math.min(Math.max(requestedLimit, 1), 5000);
   const saleId = Number(req.query.sale_id);
+  const period = String(req.query.period || "all").toLowerCase();
+  const reportDate = parseSalesReportDate(req.query.date);
+  if (!["all", "day", "month", "year"].includes(period)) {
+    return res.status(400).json({ message: "ช่วงเวลาค้นหาไม่ถูกต้อง" });
+  }
+  if (reportDate === undefined || (period !== "all" && !reportDate)) {
+    return res.status(400).json({ message: "วันที่ค้นหาไม่ถูกต้อง" });
+  }
   try {
     const result = await pool.query(
       `SELECT s.sale_id, s.total_amount - s.returned_amount AS total_amount,
@@ -4292,10 +4301,16 @@ app.get("/api/sales", requireLogin, requireSalesViewer, async (req, res) => {
        LEFT JOIN sale_items si ON si.sale_id = s.sale_id
         LEFT JOIN users u ON u.user_id = s.user_id
        WHERE ($2::int IS NULL OR s.sale_id = $2)
+         AND ($3::text = 'all' OR date_trunc($3, s.created_at) = date_trunc($3, $4::timestamptz))
         GROUP BY s.sale_id, s.total_amount, s.returned_amount, s.status, s.created_at, u.username
        ORDER BY s.created_at DESC, s.sale_id DESC
        LIMIT $1`,
-      [limit, Number.isInteger(saleId) && saleId > 0 ? saleId : null],
+      [
+        limit,
+        Number.isInteger(saleId) && saleId > 0 ? saleId : null,
+        period,
+        reportDate ? `${reportDate}T00:00:00.000Z` : null,
+      ],
     );
     res.json(result.rows);
   } catch (err) {

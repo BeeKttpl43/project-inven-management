@@ -701,6 +701,78 @@ test("inventory dashboard filters stock movements and shows before and after bal
   expect(filteredUrl.searchParams.get("to_date")).toBe("2026-10-02");
 });
 
+test("inventory product list paginates ten rows and scrolls to the first item", async ({
+  page,
+}) => {
+  const products = Array.from({ length: 13 }, (_, index) => ({
+    product_id: index + 1,
+    sku: `SKU-${index + 1}`,
+    product_name: `Product ${index + 1}`,
+    category_id: index < 7 ? 1 : 2,
+    category_name: index < 7 ? "Paper" : "Tools",
+    cost_price: 5,
+    sell_price: 10,
+    current_stock: index === 12 ? 0 : 20,
+    reorder_point: 5,
+    is_active: true,
+  }));
+  await mockApi(
+    page,
+    permissions({ can_manage_inventory: true }),
+    async ({ path }) => {
+      if (path === "/api/products") return { body: products };
+      if (path === "/api/categories") {
+        return {
+          body: [
+            { category_id: 1, category_name: "Paper" },
+            { category_id: 2, category_name: "Tools" },
+          ],
+        };
+      }
+      if (path === "/api/stock-movements") return { body: [] };
+      return undefined;
+    },
+  );
+
+  await page.goto("/index.html");
+  const rows = page.locator("#product-list tr.product-row");
+  await expect(rows.filter({ visible: true })).toHaveCount(10);
+  await expect(page.locator("#inventory-page-description")).toHaveText(
+    "แสดง 10 จาก 13 รายการ",
+  );
+  await expect(page.locator("#inventory-page-number")).toHaveText("1 / 2");
+
+  await page.evaluate(() =>
+    window.scrollTo({ top: document.body.scrollHeight, behavior: "instant" }),
+  );
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
+  await page.locator("#inventory-next-page").click();
+  await expect(rows.filter({ visible: true })).toHaveCount(3);
+  await expect(rows.filter({ visible: true }).first()).toContainText("Product 11");
+  await expect(page.locator("#inventory-page-number")).toHaveText("2 / 2");
+  await expect
+    .poll(() =>
+      rows
+        .filter({ visible: true })
+        .first()
+        .evaluate((element) => element.getBoundingClientRect().top),
+    )
+    .toBeGreaterThanOrEqual(90);
+  await expect
+    .poll(() =>
+      rows
+        .filter({ visible: true })
+        .first()
+        .evaluate((element) => element.getBoundingClientRect().top),
+    )
+    .toBeLessThan(120);
+
+  await page.locator("#product-search").fill("Product 2");
+  await expect(rows.filter({ visible: true })).toHaveCount(1);
+  await expect(rows.filter({ visible: true }).first()).toContainText("Product 2");
+  await expect(page.locator("#inventory-page-number")).toHaveText("1 / 1");
+});
+
 test("profile menu saves an avatar color, uploads an image, and resets to initials", async ({
   page,
 }) => {
@@ -996,6 +1068,184 @@ test("POS checkout adds products to the cart and submits the selected quantities
   expect(checkout.body).toEqual({
     items: [{ product_id: 11, quantity: 2 }],
   });
+});
+
+test("POS product selection paginates six cards and scrolls to the first item", async ({
+  page,
+}) => {
+  const products = Array.from({ length: 13 }, (_, index) => ({
+    product_id: index + 1,
+    sku: `POS-${index + 1}`,
+    product_name: `POS Product ${index + 1}`,
+    category_name: index < 7 ? "Paper" : "Tools",
+    sell_price: 10,
+    current_stock: 20,
+    is_active: true,
+  }));
+  await mockApi(
+    page,
+    permissions({ can_use_pos: true, can_view_sales: true }),
+    async ({ path }) => {
+      if (path === "/api/products") return { body: products };
+      if (path === "/api/sales") return { body: [] };
+      if (path === "/api/sales-summary") {
+        return {
+          body: { total_amount: 0, bill_count: 0, total_quantity: 0 },
+        };
+      }
+      return undefined;
+    },
+  );
+
+  await page.goto("/pos.html");
+  const cards = page.locator("#pos-product-grid .pos-product-card");
+  await expect(cards).toHaveCount(6);
+  await expect(page.locator("#pos-product-page-description")).toHaveText(
+    "แสดง 6 จาก 13 รายการ",
+  );
+  await expect(page.locator("#pos-product-page-number")).toHaveText("1 / 3");
+
+  await page.evaluate(() =>
+    window.scrollTo({ top: document.body.scrollHeight, behavior: "instant" }),
+  );
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
+  await page.locator("#pos-product-next-page").click();
+  await expect(cards).toHaveCount(6);
+  await expect(cards.first()).toContainText("POS Product 7");
+  await expect(page.locator("#pos-product-page-number")).toHaveText("2 / 3");
+  await expect
+    .poll(() =>
+      cards.first().evaluate((element) => element.getBoundingClientRect().top),
+    )
+    .toBeGreaterThanOrEqual(90);
+  await expect
+    .poll(() =>
+      cards.first().evaluate((element) => element.getBoundingClientRect().top),
+    )
+    .toBeLessThan(120);
+
+  await page.locator("#pos-product-search").fill("POS Product 13");
+  await expect(cards).toHaveCount(1);
+  await expect(cards.first()).toContainText("POS Product 13");
+  await expect(page.locator("#pos-product-page-number")).toHaveText("1 / 1");
+});
+
+test("POS sales history paginates ten bills and filters by day, month, and year", async ({
+  page,
+}) => {
+  const sales = Array.from({ length: 23 }, (_, index) => ({
+    sale_id: 500 - index,
+    total_amount: 100 + index,
+    status: "completed",
+    created_at: new Date(Date.UTC(2026, 9, 5 - index, 12)).toISOString(),
+    seller_username: "browser_test",
+    item_count: 2,
+    total_quantity: 3,
+  }));
+  const requests = await mockApi(
+    page,
+    permissions({ can_use_pos: true, can_view_sales: true }),
+    async ({ path, url }) => {
+      if (path === "/api/products") return { body: [] };
+      if (path === "/api/sales-summary") {
+        return {
+          body: { total_amount: 0, bill_count: 0, total_quantity: 0 },
+        };
+      }
+      if (path === "/api/sales") {
+        const period = url.searchParams.get("period");
+        if (period === "day") return { body: sales.slice(0, 4) };
+        if (period === "month") return { body: sales.slice(0, 12) };
+        return { body: sales };
+      }
+      return undefined;
+    },
+  );
+
+  await page.goto("/pos.html");
+  const rows = page.locator("#sales-list tr");
+  await expect(rows).toHaveCount(10);
+  await expect(rows.first()).toContainText("#500");
+  await expect(page.locator("#sales-page-description")).toHaveText(
+    "แสดง 10 จาก 23 บิล",
+  );
+  await expect(page.locator("#sales-page-number")).toHaveText("1 / 3");
+
+  await page.evaluate(() =>
+    window.scrollTo({ top: document.body.scrollHeight, behavior: "instant" }),
+  );
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
+  await page.locator("#sales-next-page").click();
+  await expect(rows).toHaveCount(10);
+  await expect(rows.first()).toContainText("#490");
+  await expect(page.locator("#sales-page-number")).toHaveText("2 / 3");
+  await expect
+    .poll(() =>
+      rows
+        .first()
+        .evaluate((element) => element.getBoundingClientRect().top),
+    )
+    .toBeGreaterThanOrEqual(50);
+  await expect
+    .poll(() =>
+      rows
+        .first()
+        .evaluate((element) => element.getBoundingClientRect().top),
+    )
+    .toBeLessThan(120);
+
+  await page.locator("#sales-period-filter").selectOption("day");
+  await expect(page.locator("#sales-date-filter")).toHaveAttribute(
+    "type",
+    "date",
+  );
+  await page.locator("#sales-date-filter").fill("2026-10-05");
+  await page.locator("#sales-filter-button").click();
+  await expect(rows).toHaveCount(4);
+  await expect(page.locator("#sales-page-description")).toHaveText(
+    "แสดง 4 จาก 4 บิล",
+  );
+  const dailyRequest = requests
+    .filter((request) => request.path === "/api/sales")
+    .at(-1);
+  expect(new URL(dailyRequest.url).searchParams.get("period")).toBe("day");
+  expect(new URL(dailyRequest.url).searchParams.get("date")).toBe("2026-10-05");
+
+  await page.locator("#sales-period-filter").selectOption("month");
+  await expect(page.locator("#sales-date-filter")).toHaveAttribute(
+    "type",
+    "month",
+  );
+  await page.locator("#sales-date-filter").fill("2026-10");
+  await page.locator("#sales-filter-button").click();
+  await expect(rows).toHaveCount(10);
+  await expect(page.locator("#sales-page-number")).toHaveText("1 / 2");
+  const monthlyRequest = requests
+    .filter((request) => request.path === "/api/sales")
+    .at(-1);
+  expect(new URL(monthlyRequest.url).searchParams.get("period")).toBe("month");
+  expect(new URL(monthlyRequest.url).searchParams.get("date")).toBe("2026-10-01");
+
+  await page.locator("#sales-period-filter").selectOption("year");
+  await expect(page.locator("#sales-date-filter")).toHaveAttribute(
+    "type",
+    "number",
+  );
+  await page.locator("#sales-date-filter").fill("2026");
+  await page.locator("#sales-filter-button").click();
+  await expect(page.locator("#sales-page-description")).toHaveText(
+    "แสดง 10 จาก 23 บิล",
+  );
+  const yearlyRequest = requests
+    .filter((request) => request.path === "/api/sales")
+    .at(-1);
+  expect(new URL(yearlyRequest.url).searchParams.get("period")).toBe("year");
+  expect(new URL(yearlyRequest.url).searchParams.get("date")).toBe("2026-01-01");
+
+  await page.locator("#sales-clear-filters").click();
+  await expect(page.locator("#sales-period-filter")).toHaveValue("all");
+  await expect(page.locator("#sales-date-filter-wrap")).toBeHidden();
+  await expect(page.locator("#sales-page-number")).toHaveText("1 / 3");
 });
 
 test("cashier submits a partial return request with the chosen quantity and reason", async ({
