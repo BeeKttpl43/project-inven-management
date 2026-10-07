@@ -502,14 +502,186 @@ test(
         },
       );
 
+      await t.test(
+        "approval routes returns to normal, damaged, and discarded stock and damaged items sell at their reduced price",
+        async () => {
+          const dispositionProducts = [];
+          for (const [code, name] of [
+            ["PC", "Integration Return Normal"],
+            ["PD", "Integration Return Damaged"],
+            ["PE", "Integration Return Discard"],
+          ]) {
+            const product = await pool.query(
+              `INSERT INTO products
+               (sku, product_name, cost_price, sell_price, current_stock, reorder_point)
+               VALUES ($1, $2, 5, 15, 5, 1) RETURNING product_id`,
+              [`${prefix}-${code}`, name],
+            );
+            const productId = product.rows[0].product_id;
+            fixtureProducts.push(productId);
+            dispositionProducts.push({ productId, name });
+            await pool.query(
+              `INSERT INTO inventory_lots
+               (product_id, quantity_received, quantity_remaining, unit_cost)
+               VALUES ($1, 5, 5, 5)`,
+              [productId],
+            );
+          }
+
+          const checkout = await cashierApi("/api/checkout", {
+            method: "POST",
+            body: {
+              items: dispositionProducts.map(({ productId }) => ({
+                product_id: productId,
+                quantity: 1,
+                price: 15,
+              })),
+              payment_type: "cash",
+              received_amount: 50,
+            },
+          });
+          assert.equal(checkout.status, 200, checkout.body.message);
+          const saleId = checkout.body.sale.sale_id;
+          const saleItems = (
+            await pool.query(
+              "SELECT item_id, product_id FROM sale_items WHERE sale_id = $1 ORDER BY product_id",
+              [saleId],
+            )
+          ).rows;
+          const request = await cashierApi(
+            `/api/sales/${saleId}/return-requests`,
+            {
+              method: "POST",
+              body: {
+                items: saleItems.map(({ item_id }) => ({
+                  item_id,
+                  quantity: 1,
+                })),
+                reason: "ทดสอบแยกผลตรวจสภาพ",
+              },
+            },
+          );
+          assert.equal(request.status, 201, request.body.message);
+
+          const dispositions = saleItems.map((item) => ({
+            item_id: item.item_id,
+            condition:
+              item.product_id === dispositionProducts[0].productId
+                ? "normal"
+                : item.product_id === dispositionProducts[1].productId
+                  ? "damaged"
+                  : "discard",
+            ...(item.product_id === dispositionProducts[1].productId
+              ? { sell_price: 8 }
+              : {}),
+          }));
+          const approval = await managerApi(
+            `/api/sale-return-requests/${request.body.request_id}/approve`,
+            { method: "POST", body: { dispositions } },
+          );
+          assert.equal(approval.status, 200, approval.body.message);
+
+          const stocks = await pool.query(
+            `SELECT p.product_id, p.current_stock,
+                    COALESCE(SUM(l.quantity_remaining)
+                      FILTER (WHERE l.stock_condition = 'normal'), 0)::int AS normal_stock,
+                    COALESCE(SUM(l.quantity_remaining)
+                      FILTER (WHERE l.stock_condition = 'damaged'), 0)::int AS damaged_stock
+             FROM products p
+             LEFT JOIN inventory_lots l ON l.product_id = p.product_id
+             WHERE p.product_id = ANY($1::int[])
+             GROUP BY p.product_id, p.current_stock`,
+            [dispositionProducts.map(({ productId }) => productId)],
+          );
+          const stockByProduct = new Map(
+            stocks.rows.map((row) => [row.product_id, row]),
+          );
+          assert.equal(
+            Number(stockByProduct.get(dispositionProducts[0].productId).current_stock),
+            5,
+          );
+          assert.equal(
+            Number(stockByProduct.get(dispositionProducts[0].productId).normal_stock),
+            5,
+          );
+          assert.equal(
+            Number(stockByProduct.get(dispositionProducts[1].productId).current_stock),
+            4,
+          );
+          assert.equal(
+            Number(stockByProduct.get(dispositionProducts[1].productId).damaged_stock),
+            1,
+          );
+          assert.equal(
+            Number(stockByProduct.get(dispositionProducts[2].productId).current_stock),
+            4,
+          );
+          assert.equal(
+            Number(stockByProduct.get(dispositionProducts[2].productId).normal_stock),
+            4,
+          );
+
+          const products = await cashierApi("/api/products");
+          const damagedOffer = products.body
+            .find(
+              (product) =>
+                product.product_id === dispositionProducts[1].productId,
+            )
+            .damaged_offers.find((offer) => Number(offer.sell_price) === 8);
+          assert.equal(Number(damagedOffer.quantity), 1);
+          const damagedSale = await cashierApi("/api/checkout", {
+            method: "POST",
+            body: {
+              items: [
+                {
+                  product_id: dispositionProducts[1].productId,
+                  quantity: 1,
+                  stock_condition: "damaged",
+                  sell_price: 8,
+                },
+              ],
+              payment_type: "cash",
+              received_amount: 8,
+            },
+          });
+          assert.equal(damagedSale.status, 200, damagedSale.body.message);
+          const afterDamagedSale = await pool.query(
+            `SELECT p.current_stock,
+                    COALESCE(SUM(l.quantity_remaining), 0)::int AS damaged_stock
+             FROM products p
+             LEFT JOIN inventory_lots l
+               ON l.product_id = p.product_id AND l.stock_condition = 'damaged'
+             WHERE p.product_id = $1
+             GROUP BY p.product_id, p.current_stock`,
+            [dispositionProducts[1].productId],
+          );
+          assert.equal(Number(afterDamagedSale.rows[0].current_stock), 4);
+          assert.equal(Number(afterDamagedSale.rows[0].damaged_stock), 0);
+
+          const notification = await cashierApi(
+            "/api/my-return-notifications",
+          );
+          const approvedNotification = notification.body.find(
+            (entry) => entry.request_id === request.body.request_id,
+          );
+          assert.equal(
+            approvedNotification.decision_details.dispositions.length,
+            3,
+          );
+        },
+      );
+
       // Verify no mismatch across all fixture products
       const mismatches = await pool.query(
-        `SELECT p.product_id, p.current_stock, COALESCE(SUM(l.quantity_remaining), 0) AS lot_sum
+        `SELECT p.product_id, p.current_stock,
+                COALESCE(SUM(l.quantity_remaining)
+                  FILTER (WHERE l.stock_condition = 'normal'), 0) AS lot_sum
          FROM products p
          LEFT JOIN inventory_lots l ON l.product_id = p.product_id
          WHERE p.product_id = ANY($1::int[])
          GROUP BY p.product_id, p.current_stock
-         HAVING p.current_stock <> COALESCE(SUM(l.quantity_remaining), 0)`,
+         HAVING p.current_stock <> COALESCE(SUM(l.quantity_remaining)
+           FILTER (WHERE l.stock_condition = 'normal'), 0)`,
         [fixtureProducts],
       );
       assert.equal(mismatches.rows.length, 0, "No inventory lot mismatch should exist");

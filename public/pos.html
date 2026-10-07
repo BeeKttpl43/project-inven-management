@@ -621,7 +621,16 @@
                 .map((notification) => {
                   const statusText =
                     notification.status === "approved"
-                      ? "อนุมัติแล้วและคืนสินค้าเข้าสต็อก"
+                      ? `อนุมัติแล้ว · ${(notification.decision_details?.dispositions || [])
+                          .map((disposition) => {
+                            const conditionLabels = {
+                              normal: "รับเข้าคลังปกติ",
+                              damaged: `แยกคลังตำหนิ · ราคาขาย ${formatMoney(disposition.sellPrice)}`,
+                              discard: "ตัดทิ้ง",
+                            };
+                            return `${disposition.productName || "สินค้า"} ${disposition.quantity} ชิ้น: ${conditionLabels[disposition.condition] || "บันทึกผลตรวจแล้ว"}`;
+                          })
+                          .join(" · ") || "คืนสินค้าเข้าสต็อก"}`
                       : `ไม่อนุมัติคำขอ · เหตุผล: ${notification.decision_note || "ไม่ระบุ"}`;
                   return `
                     <div class="return-notification-item">
@@ -699,9 +708,30 @@
       function renderPOSProducts() {
         const query = productSearch.value.trim().toLowerCase();
         const category = categoryFilter.value;
-        const filteredProducts = productsList.filter((product) => {
+        const saleVariants = productsList.flatMap((product) => {
+          const variants = [
+            {
+              ...product,
+              stock_condition: "normal",
+              available_stock: Number(product.current_stock || 0),
+              display_name: product.product_name,
+            },
+          ];
+          for (const offer of product.damaged_offers || []) {
+            if (Number(offer.quantity) <= 0) continue;
+            variants.push({
+              ...product,
+              stock_condition: "damaged",
+              sell_price: Number(offer.sell_price),
+              available_stock: Number(offer.quantity),
+              display_name: `${product.product_name} · ตำหนิ`,
+            });
+          }
+          return variants;
+        });
+        const filteredProducts = saleVariants.filter((product) => {
           const searchable =
-            `${product.product_name} ${product.sku}`.toLowerCase();
+            `${product.display_name} ${product.sku} ${product.stock_condition === "damaged" ? "ตำหนิ" : ""}`.toLowerCase();
           return (
             searchable.includes(query) &&
             (!category || product.category_name === category)
@@ -725,25 +755,25 @@
               .map(
                 (p) => `
               <div class="col-6 col-lg-4 pos-product-card">
-                <article class="card pos-product-tile h-100 ${p.current_stock <= 0 ? "is-out-of-stock" : ""}">
+                <article class="card pos-product-tile h-100 ${p.available_stock <= 0 ? "is-out-of-stock" : ""} ${p.stock_condition === "damaged" ? "is-damaged" : ""}">
                   <div class="pos-product-image-wrap">
                     ${p.has_image ? `<img class="pos-product-image" src="/api/products/${p.product_id}/image?v=${encodeURIComponent(p.image_updated_at || "")}" alt="${p.product_name}" loading="lazy" onerror="this.hidden=true;this.nextElementSibling.hidden=false">` : ""}
                     <div class="pos-product-image-placeholder" ${p.has_image ? "hidden" : ""}>
                       <span aria-hidden="true">▧</span>
                       <small>ไม่มีรูปสินค้า</small>
                     </div>
-                    <span class="pos-product-stock-badge ${p.current_stock <= 0 ? "is-out" : ""}">
-                      ${p.current_stock <= 0 ? "สินค้าหมด" : `เหลือ ${p.current_stock}`}
+                    <span class="pos-product-stock-badge ${p.available_stock <= 0 ? "is-out" : ""}">
+                      ${p.available_stock <= 0 ? "สินค้าหมด" : `เหลือ ${p.available_stock}`}
                     </span>
                   </div>
                   <div class="card-body">
-                    <div class="pos-product-meta">${p.category_name || "ทั่วไป"}${p.sku ? ` · ${p.sku}` : ""}</div>
-                    <h6 class="card-title">${p.product_name}</h6>
+                    <div class="pos-product-meta">${p.stock_condition === "damaged" ? "สินค้าตำหนิ · ราคาพิเศษ" : p.category_name || "ทั่วไป"}${p.sku ? ` · ${p.sku}` : ""}</div>
+                    <h6 class="card-title">${p.display_name}</h6>
                     <p class="card-text pos-product-price">${formatMoney(p.sell_price)}</p>
                     <button class="btn btn-sm btn-outline-primary w-100 pos-product-add-button"
-                            onclick="addToCart(${p.product_id})"
-                            ${p.current_stock <= 0 || p.is_active === false ? "disabled" : ""}>
-                      ${p.current_stock <= 0 || p.is_active === false ? "สินค้าหมด" : "+ เพิ่มในตะกร้า"}
+                            onclick="addToCart(${p.product_id}, '${p.stock_condition}', ${Number(p.sell_price)})"
+                            ${p.available_stock <= 0 || p.is_active === false ? "disabled" : ""}>
+                      ${p.available_stock <= 0 || p.is_active === false ? "สินค้าหมด" : "+ เพิ่มในตะกร้า"}
                     </button>
                   </div>
                 </article>
@@ -1063,12 +1093,23 @@
               <div class="return-sale-item" data-item-id="${item.item_id}">
                 <div>
                   <strong>${item.product_name}</strong>
-                  <small>${item.sku} · คืนได้สูงสุด ${item.available_quantity} ชิ้น</small>
+                  <small>${item.sku} · คืนได้สูงสุด ${item.available_quantity} ชิ้น${item.stock_condition === "damaged" ? " · สินค้าตำหนิ" : ""}</small>
                 </div>
                 <input type="number" class="form-control form-control-sm return-qty-input" min="0" max="${item.available_quantity}" value="0" style="width: 80px;" />
+                ${canManageInventory ? `<div class="return-disposition-wrap"><select class="form-select form-select-sm return-disposition" aria-label="ผลตรวจสภาพ ${item.product_name}"><option value="normal">สภาพปกติ · คลังปกติ</option><option value="damaged" ${Number(item.unit_price) <= 0 ? "disabled" : ""}>ตำหนิแต่ขายได้ · ลดราคา</option><option value="discard">เสียหาย · ตัดทิ้ง</option></select><input type="number" class="form-control form-control-sm return-discount-price" aria-label="ราคาขายสินค้าตำหนิ ${item.product_name}" min="0" max="${Math.max(0, Number(item.unit_price) - 0.01).toFixed(2)}" step="0.01" value="${(Number(item.unit_price) * 0.8).toFixed(2)}" hidden /></div>` : ""}
               </div>`,
           )
           .join("");
+        document
+          .querySelectorAll(".return-disposition")
+          .forEach((select) =>
+            select.addEventListener("change", () => {
+              const price = select
+                .closest(".return-disposition-wrap")
+                .querySelector(".return-discount-price");
+              price.hidden = select.value !== "damaged";
+            }),
+          );
         document.getElementById("return-sale-reason").value = "";
         const modal = document.getElementById("return-sale-modal");
         const itemList = document.getElementById("return-sale-items");
@@ -1106,6 +1147,50 @@
         const reason = document
           .getElementById("return-sale-reason")
           .value.trim();
+        const dispositions = canManageInventory
+          ? [...document.querySelectorAll(".return-sale-item")]
+              .filter((div) =>
+                items.some(
+                  (item) => item.item_id === Number(div.dataset.itemId),
+                ),
+              )
+              .map((div) => {
+                const condition = div.querySelector(
+                  ".return-disposition",
+                ).value;
+                const disposition = {
+                  item_id: Number(div.dataset.itemId),
+                  condition,
+                };
+                if (condition === "damaged") {
+                  disposition.sell_price = Number(
+                    div.querySelector(".return-discount-price").value,
+                  );
+                }
+                return disposition;
+              })
+          : [];
+        if (
+          canManageInventory &&
+          [...document.querySelectorAll(".return-sale-item")].some((div) => {
+            const itemId = Number(div.dataset.itemId);
+            const returnItem = items.find((item) => item.item_id === itemId);
+            if (!returnItem || div.querySelector(".return-disposition").value !== "damaged") {
+              return false;
+            }
+            const price = Number(
+              div.querySelector(".return-discount-price").value,
+            );
+            return (
+              !Number.isFinite(price) ||
+              price < 0 ||
+              price >= Number(returnItem.unit_price)
+            );
+          })
+        ) {
+          showToast("ราคาขายสินค้าตำหนิต้องต่ำกว่าราคาขายในบิล", "error");
+          return;
+        }
         const button = document.getElementById("confirm-return-sale");
         button.disabled = true;
         button.textContent = canManageInventory
@@ -1118,7 +1203,11 @@
           const response = await fetch(endpoint, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ items, reason }),
+            body: JSON.stringify({
+              items,
+              reason,
+              ...(canManageInventory ? { dispositions } : {}),
+            }),
           });
           const result = await response.json();
           if (!response.ok) {
@@ -1255,7 +1344,7 @@
             textElement(
               "small",
               "",
-              `${item.sku} · ${item.quantity} x ${formatMoney(item.unit_price)}`,
+              `${item.sku}${item.stock_condition === "damaged" ? " · สินค้าตำหนิ" : ""} · ${item.quantity} x ${formatMoney(item.unit_price)}`,
             ),
           );
           row.append(
@@ -1411,28 +1500,55 @@
         printWindow.print();
       }
 
-      function addToCart(id) {
+      function getCartVariantKey(id, condition, sellPrice) {
+        return `${id}:${condition}:${condition === "damaged" ? Number(sellPrice).toFixed(2) : ""}`;
+      }
+
+      function addToCart(id, condition = "normal", sellPrice = null) {
         const product = productsList.find((p) => p.product_id === id);
-        if (
-          !product ||
-          product.is_active === false ||
-          product.current_stock <= 0
-        ) {
+        const stockCondition = condition === "damaged" ? "damaged" : "normal";
+        const damagedOffer =
+          stockCondition === "damaged"
+            ? product?.damaged_offers?.find(
+                (offer) =>
+                  Number(offer.sell_price) === Number(sellPrice) &&
+                  Number(offer.quantity) > 0,
+              )
+            : null;
+        const availableStock =
+          stockCondition === "damaged"
+            ? Number(damagedOffer?.quantity || 0)
+            : Number(product?.current_stock || 0);
+        if (!product || product.is_active === false || availableStock <= 0) {
           showToast("สินค้านี้ไม่พร้อมจำหน่าย", "error");
           return;
         }
-        const item = cart.find((c) => c.product_id === id);
-
+        const variantKey = getCartVariantKey(id, stockCondition, sellPrice);
+        const item = cart.find((entry) => entry.variant_key === variantKey);
         if (item) {
-          if (item.quantity + 1 > product.current_stock) {
+          if (item.quantity + 1 > availableStock) {
             showToast("สินค้าในสต็อกไม่พอ", "error");
             return;
           }
           item.quantity++;
         } else {
-          cart.push({ ...product, quantity: 1 });
+          cart.push({
+            ...product,
+            stock_condition: stockCondition,
+            sell_price:
+              stockCondition === "damaged"
+                ? Number(damagedOffer.sell_price)
+                : Number(product.sell_price),
+            available_stock: availableStock,
+            display_name:
+              stockCondition === "damaged"
+                ? `${product.product_name} · ตำหนิ`
+                : product.product_name,
+            variant_key: variantKey,
+            quantity: 1,
+          });
         }
-        cartInteractionProductId = id;
+        cartInteractionProductId = variantKey;
         renderCart();
       }
 
@@ -1447,20 +1563,20 @@
             total += itemTotal;
             quantityTotal += item.quantity;
             const rowClass =
-              cartInteractionProductId === item.product_id
+              cartInteractionProductId === item.variant_key
                 ? "cart-row-updated"
                 : "";
             return `
             <tr class="${rowClass}">
-              <td><small>${item.product_name}</small></td>
+              <td><small>${item.display_name}</small></td>
               <td>
                 <div class="pos-cart-quantity">
-                  <button class="pos-quantity-button" type="button" aria-label="ลดจำนวน ${item.product_name}" onclick="adjustCartQuantity(${item.product_id}, -1)" ${item.quantity <= 1 ? "disabled" : ""}>−</button>
-                  <input type="number" min="1" max="${item.current_stock}" class="form-control form-control-sm" aria-label="จำนวน ${item.product_name}" value="${item.quantity}" onchange="updateQty(${item.product_id}, this.value)">
-                  <button class="pos-quantity-button" type="button" aria-label="เพิ่มจำนวน ${item.product_name}" onclick="adjustCartQuantity(${item.product_id}, 1)" ${item.quantity >= item.current_stock ? "disabled" : ""}>+</button>
+                  <button class="pos-quantity-button" type="button" aria-label="ลดจำนวน ${item.display_name}" onclick="adjustCartQuantity('${item.variant_key}', -1)" ${item.quantity <= 1 ? "disabled" : ""}>−</button>
+                  <input type="number" min="1" max="${item.available_stock}" class="form-control form-control-sm" aria-label="จำนวน ${item.display_name}" value="${item.quantity}" onchange="updateQty('${item.variant_key}', this.value)">
+                  <button class="pos-quantity-button" type="button" aria-label="เพิ่มจำนวน ${item.display_name}" onclick="adjustCartQuantity('${item.variant_key}', 1)" ${item.quantity >= item.available_stock ? "disabled" : ""}>+</button>
               </td>
               <td>${formatMoney(itemTotal)}</td>
-              <td><button class="btn btn-danger btn-sm" onclick="removeFromCart(${item.product_id})">✕</button></td>
+              <td><button class="btn btn-danger btn-sm" onclick="removeFromCart('${item.variant_key}')">✕</button></td>
             </tr>
           `;
           })
@@ -1494,35 +1610,35 @@
         cartInteractionProductId = null;
       }
 
-      function adjustCartQuantity(id, amount) {
-        const item = cart.find((entry) => entry.product_id === id);
+      function adjustCartQuantity(variantKey, amount) {
+        const item = cart.find((entry) => entry.variant_key === variantKey);
         if (!item) return;
         if (amount < 0 && item.quantity <= 1) return;
-        if (amount > 0 && item.quantity >= item.current_stock) {
+        if (amount > 0 && item.quantity >= item.available_stock) {
           showToast("สินค้าในสต็อกไม่พอ", "error");
           return;
         }
         item.quantity += amount;
-        cartInteractionProductId = id;
+        cartInteractionProductId = variantKey;
         renderCart();
       }
 
-      function updateQty(id, qty) {
-        const item = cart.find((c) => c.product_id === id);
+      function updateQty(variantKey, qty) {
+        const item = cart.find((entry) => entry.variant_key === variantKey);
         if (item) {
           const requestedQty = parseInt(qty, 10) || 1;
           item.quantity = Math.min(
             Math.max(requestedQty, 1),
-            item.current_stock,
+            item.available_stock,
           );
-          cartInteractionProductId = id;
+          cartInteractionProductId = variantKey;
         }
         renderCart();
       }
 
-      function removeFromCart(id) {
-        cart = cart.filter((c) => c.product_id !== id);
-        cartInteractionProductId = id;
+      function removeFromCart(variantKey) {
+        cart = cart.filter((entry) => entry.variant_key !== variantKey);
+        cartInteractionProductId = variantKey;
         renderCart();
       }
 
@@ -1533,9 +1649,15 @@
         const button = document.getElementById("checkout-button");
         if (button.disabled) return;
         const payload = {
-          items: cart.map((c) => ({
-            product_id: c.product_id,
-            quantity: c.quantity,
+          items: cart.map((item) => ({
+            product_id: item.product_id,
+            quantity: item.quantity,
+            ...(item.stock_condition === "damaged"
+              ? {
+                  stock_condition: item.stock_condition,
+                  sell_price: item.sell_price,
+                }
+              : {}),
           })),
         };
 

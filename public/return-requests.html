@@ -78,7 +78,60 @@
         </div>
       </section>
     </main>
+    <div
+      id="return-approval-modal"
+      class="receive-modal"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="return-approval-title"
+      hidden
+    >
+      <div class="receive-modal-backdrop" onclick="closeApprovalModal()"></div>
+      <section class="receive-modal-card return-approval-card">
+        <button
+          class="receive-modal-close"
+          type="button"
+          aria-label="ปิดหน้าต่าง"
+          onclick="closeApprovalModal()"
+        >
+          ×
+        </button>
+        <div class="receive-modal-kicker">INSPECT RETURNED ITEMS</div>
+        <h2 id="return-approval-title">ตรวจสภาพสินค้าคืน</h2>
+        <p class="receive-modal-copy">
+          เลือกปลายทางตามสภาพจริงทุกสินค้า สินค้าตำหนิจะถูกแยกจากสต็อกปกติ
+          และนำไปขายในราคาที่กำหนด
+        </p>
+        <div id="return-approval-items" class="return-approval-items"></div>
+        <div
+          id="return-approval-error"
+          class="alert alert-danger py-2 mt-3"
+          role="alert"
+          hidden
+        ></div>
+        <div class="receive-modal-actions">
+          <button
+            class="btn btn-light border"
+            type="button"
+            onclick="closeApprovalModal()"
+          >
+            ยกเลิก
+          </button>
+          <button
+            id="confirm-return-approval"
+            class="btn btn-success"
+            type="button"
+            onclick="confirmApproval()"
+          >
+            ยืนยันผลตรวจและอนุมัติ
+          </button>
+        </div>
+      </section>
+    </div>
     <script>
+      let pendingReturnRequests = [];
+      let activeApprovalRequest = null;
+
       async function checkAuth() {
         const response = await fetch("/api/me", { cache: "no-store" });
         const data = await response.json();
@@ -110,6 +163,7 @@
           return appDialog.alert(requests.message || "โหลดคำขอไม่สำเร็จ");
         document.getElementById("request-status").textContent =
           `${requests.length} คำขอที่รออนุมัติ`;
+        pendingReturnRequests = requests;
         document.getElementById("request-list").innerHTML = requests.length
           ? requests
               .map((request) => {
@@ -120,26 +174,154 @@
           : '<tr class="inventory-empty-state"><td colspan="7"><strong>ไม่มีคำขอที่รออนุมัติ</strong><small>เมื่อแคชเชียร์ส่งคำขอใหม่ รายการจะแสดงที่นี่อัตโนมัติ</small></td></tr>';
       }
       async function approveRequest(id) {
-        if (!(await appDialog.confirm("ยืนยันอนุมัติคำขอคืนสินค้า?"))) return;
+        activeApprovalRequest = pendingReturnRequests.find(
+          (request) => Number(request.request_id) === Number(id),
+        );
+        if (!activeApprovalRequest) {
+          return appDialog.alert("ไม่พบคำขอที่ต้องการอนุมัติ กรุณารีเฟรชรายการ");
+        }
+        renderApprovalItems();
+        document.getElementById("return-approval-error").hidden = true;
+        document.getElementById("return-approval-modal").hidden = false;
+        document
+          .querySelector("#return-approval-items select")
+          ?.focus({ preventScroll: true });
+      }
+      function renderApprovalItems() {
+        const container = document.getElementById("return-approval-items");
+        container.replaceChildren();
+        for (const item of activeApprovalRequest.items || []) {
+          const row = document.createElement("section");
+          row.className = "return-approval-item";
+          row.dataset.itemId = item.item_id;
+          const heading = document.createElement("div");
+          heading.className = "return-approval-item-heading";
+          const identity = document.createElement("div");
+          const name = document.createElement("strong");
+          name.textContent = item.product_name || "ไม่พบสินค้า";
+          const metadata = document.createElement("small");
+          metadata.textContent = `${item.sku || "-"} · รับคืน ${item.quantity} ชิ้น · ราคาบิล ${formatMoney(item.unit_price)}`;
+          identity.append(name, metadata);
+          heading.append(identity);
+          const conditionLabel = document.createElement("label");
+          conditionLabel.className = "form-label";
+          conditionLabel.textContent = "ผลตรวจสภาพ";
+          const condition = document.createElement("select");
+          condition.className = "form-select return-condition-select";
+          condition.setAttribute(
+            "aria-label",
+            `ผลตรวจสภาพ ${item.product_name || "สินค้า"}`,
+          );
+          for (const [value, label] of [
+            ["normal", "สภาพปกติ · กลับเข้าคลังขายปกติ"],
+            ["damaged", "มีตำหนิแต่ขายได้ · แยกคลังและลดราคา"],
+            ["discard", "เสียหาย · ตัดทิ้ง ไม่นำเข้าสต็อก"],
+          ]) {
+            const option = document.createElement("option");
+            option.value = value;
+            option.textContent = label;
+            if (value === "damaged" && Number(item.unit_price) <= 0) {
+              option.disabled = true;
+            }
+            condition.append(option);
+          }
+          conditionLabel.append(condition);
+          const priceWrap = document.createElement("div");
+          priceWrap.className = "return-damaged-price-wrap";
+          priceWrap.hidden = true;
+          const priceLabel = document.createElement("label");
+          priceLabel.className = "form-label";
+          priceLabel.textContent = "ราคาขายต่อชิ้น (ต้องต่ำกว่าราคาบิล)";
+          const price = document.createElement("input");
+          price.className = "form-control return-damaged-price";
+          price.type = "number";
+          price.min = "0";
+          price.max = Math.max(0, Number(item.unit_price) - 0.01).toFixed(2);
+          price.step = "0.01";
+          price.value = (Number(item.unit_price) * 0.8).toFixed(2);
+          price.required = true;
+          price.setAttribute(
+            "aria-label",
+            `ราคาขายสินค้าตำหนิ ${item.product_name || "สินค้า"}`,
+          );
+          priceLabel.append(price);
+          priceWrap.append(priceLabel);
+          condition.addEventListener("change", () => {
+            priceWrap.hidden = condition.value !== "damaged";
+          });
+          row.append(heading, conditionLabel, priceWrap);
+          container.append(row);
+        }
+      }
+      function closeApprovalModal() {
+        document.getElementById("return-approval-modal").hidden = true;
+        activeApprovalRequest = null;
+      }
+      async function confirmApproval() {
+        if (!activeApprovalRequest) return;
+        const rows = [
+          ...document.querySelectorAll("#return-approval-items .return-approval-item"),
+        ];
+        const dispositions = rows.map((row) => {
+          const condition = row.querySelector(".return-condition-select").value;
+          const disposition = {
+            item_id: Number(row.dataset.itemId),
+            condition,
+          };
+          if (condition === "damaged") {
+            disposition.sell_price = Number(
+              row.querySelector(".return-damaged-price").value,
+            );
+          }
+          return disposition;
+        });
+        for (const row of rows) {
+          const condition = row.querySelector(".return-condition-select").value;
+          const priceInput = row.querySelector(".return-damaged-price");
+          const item = activeApprovalRequest.items.find(
+            (entry) => Number(entry.item_id) === Number(row.dataset.itemId),
+          );
+          if (
+            condition === "damaged" &&
+            (!priceInput.value ||
+              Number(priceInput.value) < 0 ||
+              Number(priceInput.value) >= Number(item.unit_price))
+          ) {
+            const error = document.getElementById("return-approval-error");
+            error.textContent = `ราคาขายสินค้าตำหนิของ ${item.product_name} ต้องต่ำกว่าราคาบิล`;
+            error.hidden = false;
+            priceInput.focus();
+            return;
+          }
+        }
+        const button = document.getElementById("confirm-return-approval");
+        button.disabled = true;
         try {
           const response = await fetch(
-            `/api/sale-return-requests/${id}/approve`,
-            { method: "POST" },
+            `/api/sale-return-requests/${activeApprovalRequest.request_id}/approve`,
+            {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ dispositions }),
+            },
           );
           const result = await response.json();
-          await appDialog.alert(
-            result.message || "อนุมัติคำขอไม่สำเร็จ",
-            response.ok ? "อนุมัติสำเร็จ" : "อนุมัติไม่สำเร็จ",
-          );
-          if (response.ok) {
-            loadRequests();
-            await window.refreshSidebarIndicators?.();
+          if (!response.ok) {
+            const error = document.getElementById("return-approval-error");
+            error.textContent = result.message || "อนุมัติคำขอไม่สำเร็จ";
+            error.hidden = false;
+            return;
           }
+          closeApprovalModal();
+          await appDialog.alert(result.message, "อนุมัติสำเร็จ");
+          await loadRequests();
+          await window.refreshSidebarIndicators?.();
         } catch (error) {
-          await appDialog.alert(
-            "เชื่อมต่อระบบไม่สำเร็จ กรุณาลองใหม่อีกครั้ง",
-            "อนุมัติไม่สำเร็จ",
-          );
+          const panel = document.getElementById("return-approval-error");
+          panel.textContent = "เชื่อมต่อระบบไม่สำเร็จ กรุณาลองใหม่อีกครั้ง";
+          panel.hidden = false;
+        } finally {
+          button.disabled = false;
         }
       }
       async function rejectRequest(id) {

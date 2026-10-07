@@ -1573,6 +1573,66 @@ test("cashier submits a partial return request with the chosen quantity and reas
   });
 });
 
+test("manager inspects returned items and submits the discounted damaged-stock disposition", async ({
+  page,
+}) => {
+  const requests = await mockApi(
+    page,
+    permissions({ can_manage_inventory: true, can_use_pos: true }),
+    async ({ path, method }) => {
+      if (path === "/api/sale-return-requests" && method === "GET") {
+        return {
+          body: [
+            {
+              request_id: 91,
+              sale_id: 502,
+              reason: "สินค้าเสียหาย",
+              requested_by: "browser_cashier",
+              created_at: new Date().toISOString(),
+              items: [
+                {
+                  item_id: 603,
+                  product_name: "Test Notebook",
+                  sku: "NB-11",
+                  quantity: 1,
+                  unit_price: 20,
+                },
+              ],
+            },
+          ],
+        };
+      }
+      if (
+        path === "/api/sale-return-requests/91/approve" &&
+        method === "POST"
+      ) {
+        return { body: { message: "อนุมัติสำเร็จ" } };
+      }
+      return undefined;
+    },
+  );
+
+  await page.goto("/return-requests.html");
+  await page.getByRole("button", { name: "อนุมัติ", exact: true }).click();
+  await page
+    .getByLabel("ผลตรวจสภาพ Test Notebook")
+    .selectOption("damaged");
+  await page
+    .getByLabel("ราคาขายสินค้าตำหนิ Test Notebook")
+    .fill("12");
+  await page.getByRole("button", { name: "ยืนยันผลตรวจและอนุมัติ" }).click();
+
+  await expect(page.locator("#return-approval-modal")).toBeHidden();
+  const approval = requests.find(
+    (request) =>
+      request.path === "/api/sale-return-requests/91/approve" &&
+      request.method === "POST",
+  );
+  expect(approval.body).toEqual({
+    dispositions: [{ item_id: 603, condition: "damaged", sell_price: 12 }],
+  });
+});
+
 test("staff starts a stocktake, records a count, saves it, and submits the round", async ({
   page,
 }) => {

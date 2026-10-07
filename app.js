@@ -329,8 +329,22 @@ async function ensureSalesSellerColumn() {
       quantity_received INTEGER NOT NULL CHECK (quantity_received > 0),
       quantity_remaining INTEGER NOT NULL CHECK (quantity_remaining >= 0),
       unit_cost NUMERIC(12,2) NOT NULL CHECK (unit_cost >= 0),
+      stock_condition VARCHAR(20) NOT NULL DEFAULT 'normal'
+        CHECK (stock_condition IN ('normal', 'damaged')),
+      sell_price NUMERIC(12,2) CHECK (sell_price IS NULL OR sell_price >= 0),
       received_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     )
+  `);
+  await pool.query(`
+    ALTER TABLE inventory_lots
+    ADD COLUMN IF NOT EXISTS stock_condition VARCHAR(20) NOT NULL DEFAULT 'normal'
+      CHECK (stock_condition IN ('normal', 'damaged')),
+    ADD COLUMN IF NOT EXISTS sell_price NUMERIC(12,2)
+  `);
+  await pool.query(`
+    ALTER TABLE sale_items
+    ADD COLUMN IF NOT EXISTS stock_condition VARCHAR(20) NOT NULL DEFAULT 'normal'
+      CHECK (stock_condition IN ('normal', 'damaged'))
   `);
   await pool.query(`
     CREATE TABLE IF NOT EXISTS sale_item_lots (
@@ -392,7 +406,8 @@ async function ensureSalesSellerColumn() {
   `);
   await pool.query(`
     ALTER TABLE sale_return_requests
-    ADD COLUMN IF NOT EXISTS requester_seen_at TIMESTAMPTZ
+    ADD COLUMN IF NOT EXISTS requester_seen_at TIMESTAMPTZ,
+    ADD COLUMN IF NOT EXISTS decision_details JSONB NOT NULL DEFAULT '{}'::jsonb
   `);
   await pool.query(`
     CREATE TABLE IF NOT EXISTS product_delete_requests (
@@ -628,7 +643,8 @@ async function reconcileProductStock(client, productId, userId = null) {
 
   const lots = await client.query(
     `SELECT quantity_remaining
-     FROM inventory_lots WHERE product_id = $1`,
+     FROM inventory_lots
+     WHERE product_id = $1 AND stock_condition = 'normal'`,
     [productId],
   );
 
@@ -1438,7 +1454,21 @@ app.get("/api/products", requireLogin, async (req, res) => {
     const result = await pool.query(`
       SELECT p.*, c.category_name,
         (pi.product_id IS NOT NULL) AS has_image,
-        pi.updated_at AS image_updated_at
+        pi.updated_at AS image_updated_at,
+        COALESCE((
+          SELECT jsonb_agg(
+            jsonb_build_object('sell_price', damaged.sell_price, 'quantity', damaged.quantity)
+            ORDER BY damaged.sell_price
+          )
+          FROM (
+            SELECT sell_price, SUM(quantity_remaining)::int AS quantity
+            FROM inventory_lots
+            WHERE product_id = p.product_id
+              AND stock_condition = 'damaged'
+              AND quantity_remaining > 0
+            GROUP BY sell_price
+          ) damaged
+        ), '[]'::jsonb) AS damaged_offers
       FROM products p 
       LEFT JOIN categories c ON p.category_id = c.category_id 
       LEFT JOIN product_images pi ON pi.product_id = p.product_id
@@ -1468,7 +1498,7 @@ app.get(
       const result = await pool.query(
         `SELECT lot_id, purchase_order_id, quantity_received,
                 quantity_remaining, quantity_received - quantity_remaining AS quantity_sold,
-                unit_cost, received_at
+                unit_cost, stock_condition, sell_price, received_at
          FROM inventory_lots
          WHERE product_id = $1
          ORDER BY received_at ASC, lot_id ASC`,
@@ -1621,7 +1651,8 @@ app.put("/api/products/:id", requireLogin, requireManager, async (req, res) => {
         const lots = await client.query(
           `SELECT lot_id, quantity_remaining
            FROM inventory_lots
-           WHERE product_id = $1 AND quantity_remaining > 0
+           WHERE product_id = $1 AND stock_condition = 'normal'
+             AND quantity_remaining > 0
            ORDER BY received_at ASC, lot_id ASC
            FOR UPDATE`,
           [id],
@@ -1890,12 +1921,14 @@ app.post(
       const writtenOff = Number(remainingStock.rows[0]?.current_stock || 0);
       await client.query(
         `SELECT lot_id FROM inventory_lots
-         WHERE product_id = $1 AND quantity_remaining > 0 FOR UPDATE`,
+         WHERE product_id = $1 AND stock_condition = 'normal'
+           AND quantity_remaining > 0 FOR UPDATE`,
         [deletion.product_id],
       );
       await client.query(
         `UPDATE inventory_lots SET quantity_remaining = 0
-         WHERE product_id = $1 AND quantity_remaining > 0`,
+         WHERE product_id = $1 AND stock_condition = 'normal'
+           AND quantity_remaining > 0`,
         [deletion.product_id],
       );
       if (writtenOff > 0) {
@@ -2093,7 +2126,9 @@ app.post(
          FROM products p
          LEFT JOIN (
            SELECT product_id, SUM(quantity_remaining)::int AS lot_stock
-           FROM inventory_lots GROUP BY product_id
+           FROM inventory_lots
+           WHERE stock_condition = 'normal'
+           GROUP BY product_id
          ) l ON l.product_id = p.product_id
          WHERE p.is_active = true AND p.is_deleted = false
          ORDER BY p.product_name ASC, p.product_id ASC`,
@@ -2440,7 +2475,8 @@ app.post(
       );
       const lots = await client.query(
         `SELECT product_id, lot_id, quantity_remaining
-         FROM inventory_lots WHERE product_id = ANY($1::int[])
+         FROM inventory_lots
+         WHERE product_id = ANY($1::int[]) AND stock_condition = 'normal'
          ORDER BY product_id ASC, received_at ASC, lot_id ASC
          FOR UPDATE`,
         [productIds],
@@ -2651,7 +2687,8 @@ app.get("/api/stocktake", requireLogin, requireManager, async (req, res) => {
                   WHERE r.product_id = p.product_id AND r.status = 'pending'
                 ) AS has_pending
          FROM products p
-         LEFT JOIN inventory_lots l ON l.product_id = p.product_id
+         LEFT JOIN inventory_lots l
+           ON l.product_id = p.product_id AND l.stock_condition = 'normal'
         WHERE p.is_active = true AND p.is_deleted = false
          GROUP BY p.product_id, p.sku, p.product_name, p.current_stock,
                   p.cost_price, p.is_active
@@ -2721,7 +2758,8 @@ app.post(
       }
       const lots = await client.query(
         `SELECT COALESCE(SUM(quantity_remaining), 0)::int AS lot_stock
-         FROM inventory_lots WHERE product_id = $1`,
+         FROM inventory_lots
+         WHERE product_id = $1 AND stock_condition = 'normal'`,
         [req.params.id],
       );
       const request = await client.query(
@@ -2888,7 +2926,8 @@ app.post(
       const lots = await client.query(
         `SELECT lot_id, quantity_remaining
          FROM inventory_lots
-         WHERE product_id = $1 AND quantity_remaining > 0
+         WHERE product_id = $1 AND stock_condition = 'normal'
+           AND quantity_remaining > 0
          ORDER BY received_at ASC, lot_id ASC
          FOR UPDATE`,
         [stocktake.product_id],
@@ -3109,8 +3148,23 @@ app.patch(
 );
 
 // สร้างคำสั่งซื้อเติมสต็อก โดยยังไม่เพิ่มจำนวนในคลังจนกว่าจะรับสินค้า
-async function executeSaleReturn(client, saleId, items, reason, userId) {
+async function executeSaleReturn(
+  client,
+  saleId,
+  items,
+  reason,
+  userId,
+  dispositions = [],
+) {
   const requested = new Map();
+  const dispositionByItem = new Map();
+  for (const disposition of dispositions) {
+    const itemId = Number(disposition.item_id);
+    if (!Number.isInteger(itemId) || dispositionByItem.has(itemId)) {
+      throw new Error("วิธีจัดการสินค้าคืนไม่ถูกต้อง");
+    }
+    dispositionByItem.set(itemId, disposition);
+  }
   for (const item of items) {
     const itemId = Number(item.item_id);
     const quantity = Number(item.quantity);
@@ -3124,6 +3178,11 @@ async function executeSaleReturn(client, saleId, items, reason, userId) {
     }
     requested.set(itemId, (requested.get(itemId) || 0) + quantity);
   }
+  for (const itemId of dispositionByItem.keys()) {
+    if (!requested.has(itemId)) {
+      throw new Error("พบผลตรวจสภาพของสินค้าที่ไม่ได้อยู่ในรายการคืน");
+    }
+  }
   const sale = await client.query(
     `SELECT sale_id, status FROM sales WHERE sale_id = $1 FOR UPDATE`,
     [saleId],
@@ -3134,7 +3193,7 @@ async function executeSaleReturn(client, saleId, items, reason, userId) {
   }
   const saleItems = await client.query(
     `SELECT si.item_id, si.product_id, si.quantity, si.returned_quantity,
-            si.unit_price, p.product_name
+            si.unit_price, si.stock_condition, p.product_name
      FROM sale_items si JOIN products p ON p.product_id = si.product_id
      WHERE si.sale_id = $1 FOR UPDATE`,
     [saleId],
@@ -3142,6 +3201,7 @@ async function executeSaleReturn(client, saleId, items, reason, userId) {
   const itemById = new Map(saleItems.rows.map((item) => [item.item_id, item]));
   let returnAmount = 0;
   let returnQuantity = 0;
+  const dispositionSummary = [];
   for (const [itemId, quantity] of requested) {
     const item = itemById.get(itemId);
     const available = item
@@ -3152,10 +3212,32 @@ async function executeSaleReturn(client, saleId, items, reason, userId) {
         `จำนวนคืนของ ${item?.product_name || "รายการสินค้า"} เกินจำนวนที่คืนได้`,
       );
     }
+    const disposition = dispositionByItem.get(itemId) || {
+      condition: "normal",
+    };
+    const condition = disposition.condition || "normal";
+    const damagedSellPrice = Number(disposition.sell_price);
+    if (!["normal", "damaged", "discard"].includes(condition)) {
+      throw new Error(`วิธีจัดการสินค้าคืนของ ${item.product_name} ไม่ถูกต้อง`);
+    }
+    if (
+      condition === "damaged" &&
+      (!Number.isFinite(damagedSellPrice) ||
+        damagedSellPrice < 0 ||
+        damagedSellPrice >= Number(item.unit_price) ||
+        Number(damagedSellPrice.toFixed(2)) !== damagedSellPrice)
+    ) {
+      throw new Error(
+        `ราคาขายสินค้าตำหนิของ ${item.product_name} ต้องต่ำกว่าราคาขายเดิม`,
+      );
+    }
     const allocations = await client.query(
-      `SELECT sale_item_lot_id, lot_id, quantity, returned_quantity
-       FROM sale_item_lots WHERE sale_item_id = $1 AND quantity > returned_quantity
-       ORDER BY sale_item_lot_id DESC FOR UPDATE`,
+      `SELECT sil.sale_item_lot_id, sil.lot_id, sil.quantity,
+              sil.returned_quantity, sil.unit_cost
+       FROM sale_item_lots sil
+       WHERE sil.sale_item_id = $1 AND sil.quantity > sil.returned_quantity
+       ORDER BY sil.sale_item_lot_id DESC
+       FOR UPDATE`,
       [itemId],
     );
     let remaining = quantity;
@@ -3163,40 +3245,65 @@ async function executeSaleReturn(client, saleId, items, reason, userId) {
       if (remaining <= 0) break;
       const availableAllocation =
         Number(allocation.quantity) - Number(allocation.returned_quantity);
-      const restored = Math.min(remaining, availableAllocation);
-      await client.query(
-        "UPDATE inventory_lots SET quantity_remaining = quantity_remaining + $1 WHERE lot_id = $2",
-        [restored, allocation.lot_id],
-      );
+      const returnedFromLot = Math.min(remaining, availableAllocation);
       await client.query(
         "UPDATE sale_item_lots SET returned_quantity = returned_quantity + $1 WHERE sale_item_lot_id = $2",
-        [restored, allocation.sale_item_lot_id],
+        [returnedFromLot, allocation.sale_item_lot_id],
       );
-      remaining -= restored;
+      if (condition !== "discard") {
+        await client.query(
+          `INSERT INTO inventory_lots
+           (product_id, quantity_received, quantity_remaining, unit_cost,
+            stock_condition, sell_price)
+           VALUES ($1, $2, $2, $3, $4, $5)`,
+          [
+            item.product_id,
+            returnedFromLot,
+            allocation.unit_cost,
+            condition,
+            condition === "damaged" ? damagedSellPrice : null,
+          ],
+        );
+      }
+      remaining -= returnedFromLot;
     }
-    if (remaining > 0)
+    if (remaining > 0) {
       throw new Error(`ไม่พบล็อตต้นทุนสำหรับคืน ${item.product_name}`);
+    }
     await client.query(
       "UPDATE sale_items SET returned_quantity = returned_quantity + $1 WHERE item_id = $2",
       [quantity, itemId],
     );
-    await client.query(
-      "UPDATE products SET current_stock = current_stock + $1 WHERE product_id = $2",
-      [quantity, item.product_id],
-    );
-    await client.query(
-      `INSERT INTO stock_movements (product_id, movement_type, quantity, reference_no, note, user_id)
-       VALUES ($1, 'IN', $2, $3, $4, $5)`,
-      [
-        item.product_id,
-        quantity,
-        `RETURN-SALE-${saleId}`,
-        `คืนสินค้าจากบิล #${saleId}: ${reason}`,
-        userId,
-      ],
-    );
+    if (condition === "normal") {
+      await client.query(
+        "UPDATE products SET current_stock = current_stock + $1 WHERE product_id = $2",
+        [quantity, item.product_id],
+      );
+    }
+    if (condition !== "discard") {
+      await client.query(
+        `INSERT INTO stock_movements (product_id, movement_type, quantity, reference_no, note, user_id)
+         VALUES ($1, 'IN', $2, $3, $4, $5)`,
+        [
+          item.product_id,
+          quantity,
+          `RETURN-SALE-${saleId}`,
+          condition === "normal"
+            ? `คืนสภาพปกติจากบิล #${saleId}: ${reason}`
+            : `คืนเข้าคลังสินค้าตำหนิจากบิล #${saleId}: ${reason}`,
+          userId,
+        ],
+      );
+    }
     returnQuantity += quantity;
     returnAmount += Number(item.unit_price) * quantity;
+    dispositionSummary.push({
+      itemId,
+      productName: item.product_name,
+      quantity,
+      condition,
+      ...(condition === "damaged" ? { sellPrice: damagedSellPrice } : {}),
+    });
   }
   const totalQuantity = saleItems.rows.reduce(
     (sum, item) =>
@@ -3211,7 +3318,12 @@ async function executeSaleReturn(client, saleId, items, reason, userId) {
     "UPDATE sales SET returned_amount = returned_amount + $1, status = $2 WHERE sale_id = $3",
     [returnAmount.toFixed(2), nextStatus, saleId],
   );
-  return { returnQuantity, returnAmount, status: nextStatus };
+  return {
+    returnQuantity,
+    returnAmount,
+    status: nextStatus,
+    dispositions: dispositionSummary,
+  };
 }
 
 app.post(
@@ -4202,14 +4314,29 @@ app.post("/api/checkout", requireLogin, requirePos, async (req, res) => {
   for (const item of items) {
     const productId = Number(item.product_id);
     const quantity = Number(item.quantity);
+    const stockCondition = item.stock_condition || "normal";
+    const sellPrice =
+      stockCondition === "damaged" ? Number(item.sell_price) : null;
     if (
       !Number.isInteger(productId) ||
       !Number.isInteger(quantity) ||
-      quantity <= 0
+      quantity <= 0 ||
+      !["normal", "damaged"].includes(stockCondition) ||
+      (stockCondition === "damaged" &&
+        (!Number.isFinite(sellPrice) ||
+          sellPrice < 0 ||
+          Number(sellPrice.toFixed(2)) !== sellPrice))
     ) {
       return res.status(400).json({ message: "รายการขายไม่ถูกต้อง" });
     }
-    quantities.set(productId, (quantities.get(productId) || 0) + quantity);
+    const key = `${productId}:${stockCondition}:${sellPrice ?? ""}`;
+    const existing = quantities.get(key);
+    quantities.set(key, {
+      productId,
+      quantity: (existing?.quantity || 0) + quantity,
+      stockCondition,
+      sellPrice,
+    });
   }
 
   const client = await pool.connect();
@@ -4218,7 +4345,8 @@ app.post("/api/checkout", requireLogin, requirePos, async (req, res) => {
     await client.query("BEGIN");
     const saleItems = [];
     let totalAmount = 0;
-    for (const [productId, quantity] of quantities) {
+    for (const line of quantities.values()) {
+      const { productId, quantity, stockCondition, sellPrice } = line;
       const result = await client.query(
         `SELECT product_id, current_stock, product_name, sell_price, is_active, is_deleted
          FROM products WHERE product_id = $1 FOR UPDATE`,
@@ -4227,32 +4355,50 @@ app.post("/api/checkout", requireLogin, requirePos, async (req, res) => {
       if (result.rows.length === 0) {
         throw new Error(`ไม่พบสินค้า ID ${productId}`);
       }
-      const reconciled = await reconcileProductStock(
-        client,
-        productId,
-        req.session.user.id,
-      );
-      if (reconciled.found && reconciled.mismatch) {
-        result.rows[0].current_stock = reconciled.lotStock;
+      if (stockCondition === "normal") {
+        const reconciled = await reconcileProductStock(
+          client,
+          productId,
+          req.session.user.id,
+        );
+        if (reconciled.found && reconciled.mismatch) {
+          result.rows[0].current_stock = reconciled.lotStock;
+        }
       }
       const product = result.rows[0];
       if (!product.is_active || product.is_deleted) {
         throw new Error(`สินค้า ${product.product_name} ถูกปิดการขาย`);
       }
-      if (Number(product.current_stock) < quantity) {
+      if (
+        stockCondition === "normal" &&
+        Number(product.current_stock) < quantity
+      ) {
         throw new Error(
           `สินค้า ${product.product_name} มีสต็อกไม่พอ (เหลือ ${product.current_stock} ชิ้น)`,
         );
       }
 
       const lots = await client.query(
-        `SELECT lot_id, quantity_remaining, unit_cost
+        `SELECT lot_id, quantity_remaining, unit_cost, sell_price
          FROM inventory_lots
-         WHERE product_id = $1 AND quantity_remaining > 0
+         WHERE product_id = $1 AND stock_condition = $2
+           AND ($2 = 'normal' OR sell_price = $3)
+           AND quantity_remaining > 0
          ORDER BY received_at ASC, lot_id ASC
          FOR UPDATE`,
-        [productId],
+        [productId, stockCondition, sellPrice],
       );
+      const availableStock = lots.rows.reduce(
+        (sum, lot) => sum + Number(lot.quantity_remaining),
+        0,
+      );
+      if (availableStock < quantity) {
+        throw new Error(
+          stockCondition === "damaged"
+            ? `สินค้าตำหนิ ${product.product_name} ราคา ${sellPrice} บาท มีสต็อกไม่พอ`
+            : `สินค้า ${product.product_name} มีสต็อกไม่พอ (เหลือ ${availableStock} ชิ้น)`,
+        );
+      }
       let remaining = quantity;
       let totalCost = 0;
       const allocations = [];
@@ -4276,17 +4422,21 @@ app.post("/api/checkout", requireLogin, requirePos, async (req, res) => {
           `สินค้า ${product.product_name} ยังไม่มีล็อตต้นทุนเพียงพอสำหรับขาย`,
         );
       }
-      await client.query(
-        "UPDATE products SET current_stock = current_stock - $1 WHERE product_id = $2",
-        [quantity, productId],
-      );
-      const unitPrice = Number(product.sell_price);
+      if (stockCondition === "normal") {
+        await client.query(
+          "UPDATE products SET current_stock = current_stock - $1 WHERE product_id = $2",
+          [quantity, productId],
+        );
+      }
+      const unitPrice =
+        stockCondition === "damaged" ? sellPrice : Number(product.sell_price);
       const costPrice = totalCost / quantity;
       const subtotal = unitPrice * quantity;
       totalAmount += subtotal;
       saleItems.push({
         productId,
         quantity,
+        stockCondition,
         unitPrice,
         costPrice,
         subtotal,
@@ -4296,7 +4446,15 @@ app.post("/api/checkout", requireLogin, requirePos, async (req, res) => {
         `INSERT INTO stock_movements
          (product_id, movement_type, quantity, reference_no, note, user_id)
          VALUES ($1, 'OUT', $2, $3, $4, $5)`,
-        [productId, quantity, saleReference, "ขายสินค้า", req.session.user.id],
+        [
+          productId,
+          quantity,
+          saleReference,
+          stockCondition === "damaged"
+            ? "ขายสินค้าตำหนิราคาพิเศษ"
+            : "ขายสินค้า",
+          req.session.user.id,
+        ],
       );
     }
     const sale = await client.query(
@@ -4305,8 +4463,9 @@ app.post("/api/checkout", requireLogin, requirePos, async (req, res) => {
     );
     for (const item of saleItems) {
       const saleItem = await client.query(
-        `INSERT INTO sale_items (sale_id, product_id, quantity, unit_price, cost_price, subtotal)
-         VALUES ($1, $2, $3, $4, $5, $6) RETURNING item_id`,
+        `INSERT INTO sale_items
+         (sale_id, product_id, quantity, unit_price, cost_price, subtotal, stock_condition)
+         VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING item_id`,
         [
           sale.rows[0].sale_id,
           item.productId,
@@ -4314,6 +4473,7 @@ app.post("/api/checkout", requireLogin, requirePos, async (req, res) => {
           item.unitPrice,
           item.costPrice,
           item.subtotal,
+          item.stockCondition,
         ],
       );
       for (const allocation of item.allocations) {
@@ -4367,150 +4527,28 @@ app.post(
         .status(400)
         .json({ message: "กรุณาเลือกรายการคืนและระบุเหตุผล" });
     }
-    const requested = new Map();
-    for (const item of items) {
-      const itemId = Number(item.item_id);
-      const quantity = Number(item.quantity);
-      if (
-        !Number.isInteger(itemId) ||
-        itemId <= 0 ||
-        !Number.isInteger(quantity) ||
-        quantity <= 0
-      ) {
-        return res.status(400).json({ message: "รายการคืนสินค้าไม่ถูกต้อง" });
-      }
-      requested.set(itemId, (requested.get(itemId) || 0) + quantity);
-    }
-
     const client = await pool.connect();
     try {
       await client.query("BEGIN");
-      const sale = await client.query(
-        `SELECT sale_id, total_amount, returned_amount, status
-         FROM sales WHERE sale_id = $1 FOR UPDATE`,
-        [req.params.id],
-      );
-      if (sale.rows.length === 0) {
-        await client.query("ROLLBACK");
-        return res.status(404).json({ message: "ไม่พบบิลขาย" });
-      }
-      if (!["completed", "partially_returned"].includes(sale.rows[0].status)) {
-        await client.query("ROLLBACK");
-        return res
-          .status(409)
-          .json({ message: "บิลนี้ไม่สามารถคืนสินค้าเพิ่มได้" });
-      }
-
-      const saleItems = await client.query(
-        `SELECT si.item_id, si.product_id, si.quantity, si.returned_quantity,
-                si.unit_price, p.product_name
-         FROM sale_items si
-         JOIN products p ON p.product_id = si.product_id
-         WHERE si.sale_id = $1
-         FOR UPDATE`,
-        [req.params.id],
-      );
-      for (const item of saleItems.rows) {
-        await reconcileProductStock(
-          client,
-          item.product_id,
-          req.session.user.id,
-        );
-      }
-      const itemById = new Map(
-        saleItems.rows.map((item) => [item.item_id, item]),
-      );
-      let returnAmount = 0;
-      let returnQuantity = 0;
-      for (const [itemId, quantity] of requested) {
-        const item = itemById.get(itemId);
-        const available = item
-          ? Number(item.quantity) - Number(item.returned_quantity)
-          : 0;
-        if (!item || quantity > available) {
-          throw new Error(
-            `จำนวนคืนของ ${item?.product_name || "รายการสินค้า"} เกินจำนวนที่คืนได้`,
-          );
-        }
-
-        const allocations = await client.query(
-          `SELECT sil.sale_item_lot_id, sil.lot_id,
-                  sil.quantity, sil.returned_quantity
-           FROM sale_item_lots sil
-           WHERE sil.sale_item_id = $1
-             AND sil.quantity > sil.returned_quantity
-           ORDER BY sil.sale_item_lot_id DESC
-           FOR UPDATE`,
-          [itemId],
-        );
-        let remaining = quantity;
-        for (const allocation of allocations.rows) {
-          if (remaining <= 0) break;
-          const availableAllocation =
-            Number(allocation.quantity) - Number(allocation.returned_quantity);
-          const restored = Math.min(remaining, availableAllocation);
-          await client.query(
-            "UPDATE inventory_lots SET quantity_remaining = quantity_remaining + $1 WHERE lot_id = $2",
-            [restored, allocation.lot_id],
-          );
-          await client.query(
-            "UPDATE sale_item_lots SET returned_quantity = returned_quantity + $1 WHERE sale_item_lot_id = $2",
-            [restored, allocation.sale_item_lot_id],
-          );
-          remaining -= restored;
-        }
-        if (remaining > 0) {
-          throw new Error(`ไม่พบล็อตต้นทุนสำหรับคืน ${item.product_name}`);
-        }
-        await client.query(
-          "UPDATE sale_items SET returned_quantity = returned_quantity + $1 WHERE item_id = $2",
-          [quantity, itemId],
-        );
-        await client.query(
-          `UPDATE products SET current_stock = current_stock + $1 WHERE product_id = $2`,
-          [quantity, item.product_id],
-        );
-        await client.query(
-          `INSERT INTO stock_movements
-           (product_id, movement_type, quantity, reference_no, note, user_id)
-           VALUES ($1, 'IN', $2, $3, $4, $5)`,
-          [
-            item.product_id,
-            quantity,
-            `RETURN-SALE-${req.params.id}`,
-            `คืนสินค้าจากบิล #${req.params.id}: ${reason}`,
-            req.session.user.id,
-          ],
-        );
-        returnQuantity += quantity;
-        returnAmount += Number(item.unit_price) * quantity;
-      }
-
-      const totalQuantity = saleItems.rows.reduce(
-        (sum, item) =>
-          sum +
-          Number(item.quantity) -
-          Number(item.returned_quantity) -
-          (requested.get(item.item_id) || 0),
-        0,
-      );
-      const nextStatus =
-        totalQuantity === 0 ? "returned" : "partially_returned";
-      await client.query(
-        "UPDATE sales SET returned_amount = returned_amount + $1, status = $2 WHERE sale_id = $3",
-        [returnAmount.toFixed(2), nextStatus, req.params.id],
+      const result = await executeSaleReturn(
+        client,
+        req.params.id,
+        items,
+        reason,
+        req.session.user.id,
+        Array.isArray(req.body.dispositions) ? req.body.dispositions : [],
       );
       await writeAuditLog(client, {
         userId: req.session.user.id,
         action: "sale.items_returned",
         entityType: "sale",
         entityId: req.params.id,
-        details: { returnQuantity, returnAmount, reason, status: nextStatus },
+        details: { ...result, reason },
       });
       await client.query("COMMIT");
       res.json({
-        message: "คืนสินค้าและเพิ่มกลับเข้าสต็อกสำเร็จ",
-        status: nextStatus,
+        message: "บันทึกผลตรวจสภาพและจัดการสินค้าคืนเรียบร้อยแล้ว",
+        status: result.status,
       });
     } catch (err) {
       await client.query("ROLLBACK").catch(() => {});
@@ -4529,7 +4567,7 @@ app.get(
     try {
       const result = await pool.query(
         `SELECT r.request_id, r.sale_id, r.reason, r.status,
-                r.created_at, u.username AS requested_by,
+                r.created_at, r.decision_details, u.username AS requested_by,
                 COALESCE(
                   (
                     SELECT jsonb_agg(
@@ -4537,7 +4575,9 @@ app.get(
                         'item_id', (requested.item->>'item_id')::bigint,
                         'product_name', p.product_name,
                         'sku', p.sku,
-                        'quantity', (requested.item->>'quantity')::integer
+                        'quantity', (requested.item->>'quantity')::integer,
+                        'unit_price', si.unit_price,
+                        'stock_condition', si.stock_condition
                       )
                       ORDER BY (requested.item->>'item_id')::bigint
                     )
@@ -4567,7 +4607,8 @@ app.get(
   async (req, res) => {
     try {
       const result = await pool.query(
-        `SELECT request_id, sale_id, status, reason, decision_note, decided_at,
+        `SELECT request_id, sale_id, status, reason, decision_note,
+                decision_details, decided_at,
                 COALESCE(
                   (
                     SELECT jsonb_agg(
@@ -4676,7 +4717,10 @@ app.post(
       });
       res
         .status(201)
-        .json({ message: "ส่งคำขอคืนสินค้าแล้ว รอผู้มีสิทธิ์อนุมัติ" });
+        .json({
+          message: "ส่งคำขอคืนสินค้าแล้ว รอผู้มีสิทธิ์อนุมัติ",
+          request_id: result.rows[0].request_id,
+        });
     } catch (err) {
       res.status(400).json({ message: err.message });
     }
@@ -4708,12 +4752,18 @@ app.post(
         request.rows[0].items,
         request.rows[0].reason,
         req.session.user.id,
+        Array.isArray(req.body?.dispositions) ? req.body.dispositions : [],
       );
       await client.query(
         `UPDATE sale_return_requests
-         SET status = 'approved', decided_by = $1, decided_at = NOW()
-         WHERE request_id = $2`,
-        [req.session.user.id, req.params.id],
+         SET status = 'approved', decided_by = $1, decided_at = NOW(),
+             decision_details = $2::jsonb
+         WHERE request_id = $3`,
+        [
+          req.session.user.id,
+          JSON.stringify({ dispositions: result.dispositions }),
+          req.params.id,
+        ],
       );
       await writeAuditLog(client, {
         userId: req.session.user.id,
@@ -4723,7 +4773,7 @@ app.post(
         details: result,
       });
       await client.query("COMMIT");
-      res.json({ message: "อนุมัติและคืนสินค้าเข้าสต็อกแล้ว" });
+      res.json({ message: "อนุมัติและบันทึกผลตรวจสภาพสินค้าคืนแล้ว" });
     } catch (err) {
       await client.query("ROLLBACK").catch(() => {});
       res.status(400).json({ message: err.message });
@@ -4787,19 +4837,21 @@ app.post(
       }
 
       const items = await client.query(
-        "SELECT item_id, product_id, quantity FROM sale_items WHERE sale_id = $1",
+        "SELECT item_id, product_id, quantity, stock_condition, unit_price FROM sale_items WHERE sale_id = $1",
         [req.params.id],
       );
       for (const item of items.rows) {
-        await reconcileProductStock(
-          client,
-          item.product_id,
-          req.session.user.id,
-        );
-        await client.query(
-          "UPDATE products SET current_stock = current_stock + $1 WHERE product_id = $2",
-          [item.quantity, item.product_id],
-        );
+        if (item.stock_condition === "normal") {
+          await reconcileProductStock(
+            client,
+            item.product_id,
+            req.session.user.id,
+          );
+          await client.query(
+            "UPDATE products SET current_stock = current_stock + $1 WHERE product_id = $2",
+            [item.quantity, item.product_id],
+          );
+        }
         await client.query(
           `INSERT INTO stock_movements
            (product_id, movement_type, quantity, reference_no, note, user_id)
@@ -4813,7 +4865,10 @@ app.post(
           ],
         );
         const lots = await client.query(
-          "SELECT lot_id, quantity FROM sale_item_lots WHERE sale_item_id = $1",
+          `SELECT sil.lot_id, sil.quantity, sil.unit_cost, il.sell_price
+           FROM sale_item_lots sil
+           JOIN inventory_lots il ON il.lot_id = sil.lot_id
+           WHERE sil.sale_item_id = $1`,
           [item.item_id],
         );
         for (const lot of lots.rows) {
@@ -4829,12 +4884,15 @@ app.post(
           );
           await client.query(
             `INSERT INTO inventory_lots
-             (product_id, quantity_received, quantity_remaining, unit_cost)
-             VALUES ($1, $2, $2, $3)`,
+             (product_id, quantity_received, quantity_remaining, unit_cost,
+              stock_condition, sell_price)
+             VALUES ($1, $2, $2, $3, $4, $5)`,
             [
               item.product_id,
               item.quantity,
               Number(product.rows[0]?.cost_price || 0),
+              item.stock_condition,
+              item.stock_condition === "damaged" ? item.unit_price : null,
             ],
           );
         }
@@ -5023,7 +5081,7 @@ app.get(
       const result = await pool.query(`
         SELECT COALESCE(SUM(quantity_remaining * unit_cost), 0)::numeric(12,2) AS current_inventory_value
         FROM inventory_lots
-        WHERE quantity_remaining > 0
+        WHERE quantity_remaining > 0 AND stock_condition = 'normal'
       `);
       res.json({
         current_inventory_value: Number(
@@ -5059,7 +5117,7 @@ app.get(
       const invRes = await pool.query(`
         SELECT COALESCE(SUM(quantity_remaining * unit_cost), 0)::numeric(12,2) AS current_inventory_value
         FROM inventory_lots
-        WHERE quantity_remaining > 0
+        WHERE quantity_remaining > 0 AND stock_condition = 'normal'
       `);
       res.json({
         total_purchasing_cost: Number(poRes.rows[0].total_purchasing_cost || 0),
@@ -5423,7 +5481,7 @@ app.get(
           u.username AS seller_username,
             si.item_id, si.quantity, si.returned_quantity,
             si.quantity - si.returned_quantity AS available_quantity,
-            si.unit_price, si.subtotal,
+            si.unit_price, si.subtotal, si.stock_condition,
               p.product_name, p.sku
        FROM sales s
        JOIN sale_items si ON si.sale_id = s.sale_id

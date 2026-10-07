@@ -7288,3 +7288,82 @@ body > .container-fluid > .row {
     font-size: 0.98rem;
   }
 }
+/* Return inspection keeps unsaleable stock out of the regular POS balance. */
+.return-approval-card {
+  max-height: min(88vh, 780px);
+  max-width: 680px;
+  overflow-y: auto;
+}
+.return-approval-items {
+  display: grid;
+  gap: 12px;
+}
+.return-approval-item {
+  background: #f8fbfb;
+  border: 1px solid #e2eaea;
+  border-radius: 12px;
+  padding: 14px;
+}
+.return-approval-item-heading {
+  align-items: flex-start;
+  display: flex;
+  justify-content: space-between;
+  margin-bottom: 12px;
+}
+.return-approval-item-heading strong,
+.return-approval-item-heading small {
+  display: block;
+}
+.return-approval-item-heading strong {
+  color: #243d45;
+  font-size: 0.92rem;
+}
+.return-approval-item-heading small {
+  color: #73838b;
+  font-size: 0.76rem;
+  margin-top: 3px;
+}
+.return-approval-item .form-label {
+  color: #465a61;
+  font-size: 0.78rem;
+  font-weight: 700;
+  width: 100%;
+}
+.return-damaged-price-wrap {
+  margin-top: 10px;
+}
+.return-damaged-price-wrap[hidden] {
+  display: none;
+}
+.return-disposition-wrap {
+  display: grid;
+  flex: 1 1 100%;
+  gap: 7px;
+  grid-template-columns: minmax(160px, 1fr) minmax(105px, 145px);
+}
+.return-disposition-wrap .form-select {
+  min-width: 0;
+}
+.return-discount-price {
+  width: 100%;
+}
+.pos-product-tile.is-damaged {
+  border-color: #e9c27a;
+}
+.pos-product-tile.is-damaged .pos-product-image-wrap {
+  background: linear-gradient(145deg, #fffaf0, #f8eedc);
+}
+.pos-product-tile.is-damaged .pos-product-stock-badge {
+  background: #fff5dc;
+  border-color: #f0d99d;
+  color: #805915;
+}
+.return-sale-item {
+  align-items: center;
+  flex-wrap: wrap;
+}
+@media (max-width: 575.98px) {
+  .return-disposition-wrap {
+    grid-template-columns: 1fr;
+  }
+}

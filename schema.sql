@@ -107,10 +107,14 @@ CREATE TABLE public.inventory_lots (
     quantity_received integer NOT NULL,
     quantity_remaining integer NOT NULL,
     unit_cost numeric(12,2) NOT NULL,
+    stock_condition character varying(20) DEFAULT 'normal'::character varying NOT NULL,
+    sell_price numeric(12,2),
     received_at timestamp with time zone DEFAULT now() NOT NULL,
     CONSTRAINT inventory_lots_quantity_received_check CHECK ((quantity_received > 0)),
     CONSTRAINT inventory_lots_quantity_remaining_check CHECK ((quantity_remaining >= 0)),
-    CONSTRAINT inventory_lots_unit_cost_check CHECK ((unit_cost >= (0)::numeric))
+    CONSTRAINT inventory_lots_unit_cost_check CHECK ((unit_cost >= (0)::numeric)),
+    CONSTRAINT inventory_lots_stock_condition_check CHECK (((stock_condition)::text = ANY ((ARRAY['normal'::character varying, 'damaged'::character varying])::text[]))),
+    CONSTRAINT inventory_lots_sell_price_check CHECK ((sell_price IS NULL OR sell_price >= (0)::numeric))
 );
 
 
@@ -363,7 +367,9 @@ CREATE TABLE public.sale_items (
     unit_price numeric(12,2) NOT NULL,
     subtotal numeric(12,2) NOT NULL,
     cost_price numeric(12,2) DEFAULT 0 NOT NULL,
-    returned_quantity integer DEFAULT 0 NOT NULL
+    returned_quantity integer DEFAULT 0 NOT NULL,
+    stock_condition character varying(20) DEFAULT 'normal'::character varying NOT NULL,
+    CONSTRAINT sale_items_stock_condition_check CHECK (((stock_condition)::text = ANY ((ARRAY['normal'::character varying, 'damaged'::character varying])::text[])))
 );
 
 
@@ -400,6 +406,7 @@ CREATE TABLE public.sale_return_requests (
     items jsonb NOT NULL,
     reason character varying(200) NOT NULL,
     decision_note character varying(200),
+    decision_details jsonb DEFAULT '{}'::jsonb NOT NULL,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     decided_at timestamp with time zone,
     requester_seen_at timestamp with time zone,
