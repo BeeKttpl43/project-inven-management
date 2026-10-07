@@ -6,6 +6,7 @@
     { key: "stock", title: "คลังสินค้า" },
     { key: "reports", title: "รายงาน" },
     { key: "admin", title: "จัดการ" },
+    { key: "help", title: "ช่วยเหลือ" },
     { key: "other", title: "อื่น ๆ" },
   ];
   const navigationItems = [
@@ -91,6 +92,13 @@
       group: "admin",
       permission: "admin",
     },
+    {
+      key: "manual",
+      path: "/user-manual.html",
+      label: "คู่มือการใช้งาน",
+      group: "help",
+      permission: "admin",
+    },
   ];
   const pageDetails = {
     "/index.html": { group: "คลังสินค้า", title: "Inventory" },
@@ -109,6 +117,7 @@
     },
     "/product-edit.html": { group: "จัดการ", title: "Edit Product" },
     "/role-edit.html": { group: "จัดการ", title: "Edit Role" },
+    "/user-manual.html": { group: "ช่วยเหลือ", title: "คู่มือการใช้งาน" },
   };
   const iconShapesByPath = {
     "/pos.html": [
@@ -1086,7 +1095,7 @@
             permissions.can_manage_inventory,
           );
         } else if (item.permission === "admin") {
-          allowed = session?.user?.role === "admin";
+          allowed = String(session?.user?.role || "").toLowerCase() === "admin";
         }
         linksByKey.get(item.key).hidden = !allowed;
       });

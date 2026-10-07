@@ -1,0 +1,606 @@
+<!doctype html>
+<html lang="th">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta
+      name="description"
+      content="คู่มือการใช้งานระบบจัดการคลังสินค้าและจุดขาย"
+    />
+    <title>คู่มือการใช้งาน | ALLin shop</title>
+    <link rel="icon" type="image/png" href="/logo.png" />
+    <link href="/vendor/bootstrap-5.3.0.min.css" rel="stylesheet" />
+    <link rel="stylesheet" href="/user-manual.css" />
+  </head>
+  <body>
+    <header class="manual-topbar">
+      <a class="manual-brand" href="/login.html">
+        <img src="/logo.png" alt="" />
+        <span>ALLin <b>shop</b></span>
+      </a>
+      <div class="manual-top-actions">
+        <a class="manual-back-link" href="/index.html">กลับสู่ระบบ</a>
+        <a class="manual-download" href="/user-manual.pdf" download
+          ><span aria-hidden="true">↓</span> ดาวน์โหลด PDF</a
+        >
+        <button class="manual-print" type="button" onclick="printManual()">
+          พิมพ์คู่มือ
+        </button>
+      </div>
+    </header>
+
+    <main class="manual-layout">
+      <aside class="manual-toc" aria-label="สารบัญคู่มือ">
+        <span class="toc-kicker">คู่มือระบบ</span>
+        <a href="#start">เริ่มต้นใช้งาน</a>
+        <a href="#pos">ขายหน้าร้าน</a>
+        <a href="#sales-history">ประวัติการขาย</a>
+        <a href="#inventory">คลังสินค้า</a>
+        <a href="#purchase">สั่งซื้อสินค้า</a>
+        <a href="#receiving">รับสินค้าเข้า</a>
+        <a href="#stocktake">ตรวจนับสต็อก</a>
+        <a href="#sales-report">รายงานการขาย</a>
+        <a href="#returns">คืนสินค้า</a>
+        <a href="#users">จัดการผู้ใช้</a>
+        <a href="#disabled-users">บัญชีที่ปิดใช้งาน</a>
+        <a href="#roles">กำหนด Role</a>
+        <a href="#audit">ประวัติกิจกรรม</a>
+        <a href="#deletions">คำขอลบสินค้า</a>
+        <a href="#settings">ตั้งค่าร้าน</a>
+        <a href="#account">โปรไฟล์และสถานะ</a>
+        <a href="#tips">ข้อควรรู้</a>
+      </aside>
+
+      <article class="manual-content">
+        <section class="manual-cover">
+          <div class="cover-copy">
+            <span class="manual-eyebrow">ALLin SHOP · USER GUIDE</span>
+            <h1>คู่มือการใช้งาน<br />ระบบจัดการคลังสินค้า</h1>
+            <p>
+              คู่มือสำหรับใช้งานระบบขายหน้าร้าน คลังสินค้า จัดซื้อ ตรวจนับ
+              รายงาน และการจัดการผู้ใช้
+            </p>
+            <div class="cover-pills">
+              <span>ขายและคืนสินค้า</span><span>คลังและจัดซื้อ</span><span>รายงานและผู้ใช้</span>
+            </div>
+          </div>
+          <svg
+            class="cover-art"
+            viewBox="0 0 360 270"
+            role="img"
+            aria-label="ภาพประกอบกล่องสินค้าและรายการคลัง"
+          >
+            <defs>
+              <linearGradient id="box" x1="0" x2="1" y1="0" y2="1">
+                <stop stop-color="#56c6bb" />
+                <stop offset="1" stop-color="#07818d" />
+              </linearGradient>
+            </defs>
+            <circle cx="192" cy="132" r="114" fill="#dff4f0" />
+            <rect x="118" y="82" width="140" height="133" rx="18" fill="url(#box)" />
+            <path d="M118 119h140M187 82v133" fill="none" stroke="#b7eee6" stroke-width="5" />
+            <path d="m118 119 69 36 71-36" fill="none" stroke="#d4faf3" stroke-width="5" />
+            <rect x="45" y="49" width="111" height="62" rx="13" fill="#fff" />
+            <path d="M61 68h77M61 82h55M61 96h42" stroke="#168892" stroke-width="6" stroke-linecap="round" />
+            <circle cx="274" cy="64" r="28" fill="#f4c86a" />
+            <path d="m262 64 8 8 16-18" fill="none" stroke="#fff" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" />
+            <rect x="203" y="190" width="102" height="45" rx="13" fill="#fff" />
+            <path d="M218 213h72" stroke="#d1e3e3" stroke-width="7" stroke-linecap="round" />
+            <circle cx="226" cy="213" r="5" fill="#f28b69" />
+          </svg>
+          <div class="cover-foot">
+            <span>ฉบับผู้ใช้งาน</span><span>อ่านตามสิทธิ์ที่ได้รับในระบบ</span>
+          </div>
+        </section>
+
+        <section class="manual-intro" id="start">
+          <div>
+            <span class="section-number">01 · START HERE</span>
+            <h2>เริ่มต้นใช้งาน</h2>
+            <p>
+              เข้าสู่ระบบด้วยชื่อผู้ใช้และรหัสผ่านที่ผู้ดูแลจัดเตรียมให้
+              จากนั้นใช้เมนูด้านซ้ายเปิดระบบขาย คลังสินค้า รายงาน
+              และงานจัดการตามสิทธิ์ของบัญชี
+            </p>
+          </div>
+          <div class="tip-card">
+            <strong>แนวทางใช้งาน</strong>
+            <span
+              >เริ่มจากตรวจสิทธิ์ของบัญชีและชื่อร้านที่แถบด้านบน
+              หากไม่พบเมนูที่ต้องใช้ ให้ติดต่อผู้ดูแลระบบ</span
+            >
+          </div>
+          <figure class="manual-screenshot">
+            <img
+              src="/manual-screenshots/login.png"
+              alt="ภาพหน้าจอจริงหน้าเข้าสู่ระบบของ ALLin Shop"
+              loading="lazy"
+            />
+            <figcaption>
+              หน้าเข้าสู่ระบบ — กรอกชื่อผู้ใช้และรหัสผ่านที่ได้รับ
+              ภาพใช้ข้อมูลตัวอย่างและไม่ได้แสดงรหัสผ่าน
+            </figcaption>
+          </figure>
+          <p class="manual-note">
+            ภาพประกอบในคู่มือนี้เป็นภาพหน้าจอจากหน้าเว็บจริง
+            ส่วนชื่อผู้ใช้ สินค้า และรายการธุรกรรมเป็นข้อมูลตัวอย่าง
+          </p>
+        </section>
+
+        <section class="manual-section" id="pos">
+          <div class="section-heading">
+            <span class="section-number">02 · POINT OF SALE</span>
+            <h2>ขายหน้าร้าน</h2>
+            <p>ค้นหาสินค้า เพิ่มลงตะกร้า ตรวจยอด และชำระเงิน</p>
+          </div>
+          <figure class="manual-screenshot">
+            <img
+              src="/manual-screenshots/pos-checkout.png"
+              alt="ภาพหน้าจอจริงหน้าขาย มีรายการสินค้าและตะกร้าที่เพิ่มสินค้าแล้ว"
+              loading="lazy"
+            />
+            <figcaption>
+              หน้าขายจริง — ค้นหาสินค้า ตรวจจำนวนและยอดในตะกร้าก่อนกดชำระเงิน
+            </figcaption>
+          </figure>
+          <ol class="manual-steps">
+            <li><b>ค้นหาสินค้า</b><span>พิมพ์ชื่อหรือ SKU หรือเลือกหมวดหมู่</span></li>
+            <li><b>เพิ่มลงตะกร้า</b><span>กด “เพิ่มในตะกร้า” แล้วปรับจำนวนในตะกร้าด้านข้าง</span></li>
+            <li><b>ตรวจสอบก่อนชำระ</b><span>ตรวจชื่อสินค้า จำนวน และยอดรวมให้ถูกต้อง</span></li>
+            <li><b>ยืนยันการขาย</b><span>กด “ชำระเงิน / ตัดสต็อก” ระบบบันทึกบิลและตัดสต็อก</span></li>
+          </ol>
+          <p class="manual-note">สินค้าในหน้าขายแบ่งหน้า 6 รายการต่อหน้า ใช้ช่องค้นหาเพื่อหาสินค้าได้เร็วขึ้น</p>
+        </section>
+
+        <section class="manual-section" id="sales-history">
+          <div class="section-heading">
+            <span class="section-number">03 · SALES HISTORY</span>
+            <h2>ประวัติการขายและคืนสินค้า</h2>
+            <p>ค้นหาบิลย้อนหลัง ตรวจใบเสร็จ และส่งคำขอคืนสินค้า</p>
+          </div>
+          <figure class="manual-screenshot">
+            <img
+              src="/manual-screenshots/pos-sales-history.png"
+              alt="ภาพหน้าจอจริงส่วนประวัติการขาย มีตัวกรองและรายการบิล"
+              loading="lazy"
+            />
+            <figcaption>
+              ประวัติการขายอยู่ด้านล่างหน้าขาย มีตัวกรองช่วงวัน เดือน ปี
+              และแบ่งหน้าครั้งละ 10 บิล
+            </figcaption>
+          </figure>
+          <ol class="manual-steps">
+            <li><b>ค้นหาบิล</b><span>ใช้เลขบิลหรือตัวกรองวัน เดือน หรือปี แล้วกดค้นหา</span></li>
+            <li><b>ตรวจรายละเอียด</b><span>เปิดดูบิลหรือใบเสร็จเพื่อตรวจสินค้า จำนวน และยอดที่ชำระ</span></li>
+            <li><b>ส่งคำขอคืน</b><span>เลือกคืนสินค้าจากบิล ระบุรายการ จำนวน และเหตุผลให้ครบถ้วน</span></li>
+            <li><b>รอผู้มีสิทธิ์ตรวจสอบ</b><span>คำขอคืนจะแสดงในหน้าคำขอคืนสินค้า และดำเนินการตามผลอนุมัติ</span></li>
+          </ol>
+          <p class="manual-note">
+            การคืนสินค้าผ่านคำขอจะยังไม่ปรับยอดสต็อกจนกว่าผู้มีสิทธิ์อนุมัติ
+            ห้ามส่งคำขอซ้ำสำหรับรายการเดียวกัน
+          </p>
+        </section>
+
+        <section class="manual-section" id="inventory">
+          <div class="section-heading">
+            <span class="section-number">04 · INVENTORY</span>
+            <h2>คลังสินค้า</h2>
+            <p>ดูภาพรวมสต็อก ความเสี่ยงสินค้าใกล้หมด รายการสินค้า และประวัติการเคลื่อนไหว</p>
+          </div>
+          <figure class="manual-screenshot">
+            <img
+              src="/manual-screenshots/inventory-dashboard.png"
+              alt="ภาพหน้าจอจริงภาพรวมคลังและตารางสินค้า"
+              loading="lazy"
+            />
+            <figcaption>
+              ภาพหน้าจอจริง: แถบภาพรวมแสดงจำนวนสินค้า สินค้าใกล้หมด
+              จุดสั่งซื้อ สต็อกรวม และรายการสินค้า
+            </figcaption>
+          </figure>
+          <ol class="manual-steps">
+            <li><b>ดูภาพรวม</b><span>ตรวจจำนวนทั้งหมด สินค้าใกล้หมด ถึงจุดสั่งซื้อ สต็อกรวม และหมดสต็อก</span></li>
+            <li><b>ค้นหาและกรอง</b><span>พิมพ์ชื่อหรือ SKU เลือกหมวดหมู่ หรือกดตัวชี้วัดเพื่อกรองสถานะสต็อก</span></li>
+            <li><b>ตรวจรายการสินค้า</b><span>เทียบต้นทุน ราคาขาย และคงเหลือ; ใช้แบ่งหน้า 10 รายการต่อหน้า</span></li>
+            <li><b>ส่งออกหรือแก้ไข</b><span>ส่งออกรายการ CSV หรือเปิดแก้ไขสินค้า หากข้อมูลผิดให้ตรวจประวัติการเคลื่อนไหวประกอบ</span></li>
+          </ol>
+          <figure class="manual-screenshot">
+            <img
+              src="/manual-screenshots/inventory-list.png"
+              alt="ภาพหน้าจอจริงตารางรายการสินค้าในคลัง"
+              loading="lazy"
+            />
+            <figcaption>ตัวอย่างตารางสินค้าและปุ่มจัดการสินค้า</figcaption>
+          </figure>
+          <div class="manual-subheading">
+            <h3>แก้ไขรายละเอียดสินค้า</h3>
+            <p>เปิดจากปุ่ม “แก้ไขสินค้า” ในแถวของสินค้า</p>
+          </div>
+          <figure class="manual-screenshot">
+            <img
+              src="/manual-screenshots/product-edit.png"
+              alt="ภาพหน้าจอจริงแบบฟอร์มแก้ไขสินค้าและรายละเอียด FIFO"
+              loading="lazy"
+            />
+            <figcaption>
+              หน้าแก้ไขสินค้า — ปรับข้อมูลหลัก สต็อก สถานะขาย
+              และดูล็อต FIFO แบบอ่านอย่างเดียว
+            </figcaption>
+          </figure>
+          <ol class="manual-steps">
+            <li><b>แก้ข้อมูลสินค้า</b><span>ตรวจ SKU ชื่อ หมวดหมู่ ต้นทุน ราคาขาย และจุดสั่งซื้อก่อนบันทึก</span></li>
+            <li><b>ปรับยอดสต็อก</b><span>กรอกยอดใหม่และระบุเหตุผลปรับสต็อกทุกครั้ง ระบบบันทึกความเคลื่อนไหวประกอบ</span></li>
+            <li><b>เปิด/ปิดการขาย</b><span>ใช้ปุ่มเปลี่ยนสถานะเพื่อหยุดขายชั่วคราว โดยไม่ลบประวัติสินค้า</span></li>
+            <li><b>ตรวจล็อต FIFO</b><span>ดูวันรับเข้า จำนวนคงเหลือ และต้นทุนต่อล็อต ระบบตัดล็อตเก่าก่อนอัตโนมัติ</span></li>
+          </ol>
+        </section>
+
+        <section class="manual-section" id="purchase">
+          <div class="section-heading">
+            <span class="section-number">05 · PURCHASING</span>
+            <h2>สั่งซื้อสินค้าและเพิ่มสินค้าเข้าระบบ</h2>
+            <p>ทำรายการสั่งซื้อ เติมสินค้าเข้าคลัง และจัดการรายการสินค้าใน Catalog</p>
+          </div>
+          <figure class="manual-screenshot">
+            <img
+              src="/manual-screenshots/purchasing.png"
+              alt="ภาพหน้าจอจริงระบบสั่งซื้อและจัดการ Catalog"
+              loading="lazy"
+            />
+            <figcaption>
+              หน้าสั่งซื้อจริง — แบบฟอร์มสร้างคำสั่งซื้อและเพิ่มสินค้าใหม่อยู่ในหน้านี้
+            </figcaption>
+          </figure>
+          <ol class="manual-steps">
+            <li><b>เติมสินค้าใน Catalog</b><span>กรอก SKU ชื่อ หมวดหมู่ ต้นทุน ราคาขาย และจุดสั่งซื้อ แล้วกดเพิ่มเข้า Catalog</span></li>
+            <li><b>สร้างคำสั่งซื้อ</b><span>ระบุซัพพลายเออร์ เลขเอกสาร เลือกสินค้า ต้นทุน จำนวน และค่าขนส่ง</span></li>
+            <li><b>ตรวจยอดก่อนบันทึก</b><span>ยอดประมาณคำนวณจากจำนวน × ต้นทุนต่อหน่วย + ค่าขนส่ง</span></li>
+            <li><b>ติดตามสถานะ</b><span>ดูรายการค้างรับและไปหน้ารับสินค้าเข้าเพื่อยืนยันเมื่อของมาถึง</span></li>
+          </ol>
+          <p class="manual-note">
+            บันทึกคำสั่งซื้ออย่างเดียวไม่เพิ่มยอดคงเหลือ ต้องไปยืนยันรับสินค้าที่หน้า Receiving ก่อน
+          </p>
+        </section>
+
+        <section class="manual-section" id="receiving">
+          <div class="section-heading">
+            <span class="section-number">06 · RECEIVING</span>
+            <h2>ตรวจรับสินค้าเข้าคลัง</h2>
+            <p>เทียบสินค้าจริงกับคำสั่งซื้อ แล้วบันทึกรับเข้าสต็อก</p>
+          </div>
+          <figure class="manual-screenshot">
+            <img
+              src="/manual-screenshots/receiving.png"
+              alt="ภาพหน้าจอจริงรายการรอตรวจรับและประวัติรับสินค้า"
+              loading="lazy"
+            />
+            <figcaption>หน้ารับสินค้าเข้าแสดงยอดรอตรวจรับและประวัติการรับเข้า</figcaption>
+          </figure>
+          <ol class="manual-steps">
+            <li><b>เปิดรายการค้างรับ</b><span>เทียบเลขคำสั่งซื้อ ซัพพลายเออร์ เอกสาร และสินค้าที่มาถึง</span></li>
+            <li><b>เริ่มตรวจรับ</b><span>กดตรวจรับเข้าสต็อก ตรวจจำนวนจริง และระบุจำนวนที่รับในรอบนี้</span></li>
+            <li><b>รับบางส่วน</b><span>หากของมาบางส่วน ให้บันทึกเฉพาะจำนวนที่ได้รับจริง ส่วนที่เหลือยังค้างรับ</span></li>
+            <li><b>ยืนยันผล</b><span>หลังยืนยัน ระบบเพิ่มสต็อก สร้างล็อตต้นทุน และบันทึกความเคลื่อนไหว</span></li>
+          </ol>
+          <p class="manual-note">
+            ตรวจนับกับเอกสารก่อนยืนยันทุกครั้ง เพราะการรับเข้ามีผลต่อยอดสต็อกและต้นทุนล็อต (FIFO)
+          </p>
+        </section>
+
+        <section class="manual-section" id="stocktake">
+          <div class="section-heading">
+            <span class="section-number">07 · STOCKTAKE</span>
+            <h2>ตรวจนับสต็อก</h2>
+            <p>นับสินค้าจริง บันทึกผล และส่งให้ผู้มีสิทธิ์ตรวจสอบเมื่อมีส่วนต่าง</p>
+          </div>
+          <figure class="manual-screenshot">
+            <img
+              src="/manual-screenshots/stocktake.png"
+              alt="ภาพหน้าจอจริงระบบตรวจนับ มีส่วนอนุมัติ เริ่มรอบ และประวัติ"
+              loading="lazy"
+            />
+            <figcaption>
+              หน้าตรวจนับรวมคำขอรออนุมัติ ปุ่มเริ่มรอบ และประวัติการตรวจนับ
+            </figcaption>
+          </figure>
+          <div class="workflow-cards">
+            <div><span>01</span><b>เริ่มรอบ</b><p>ตั้งชื่อรอบ แล้วเริ่มตรวจนับสินค้าทั้งหมด</p></div>
+            <div><span>02</span><b>นับจริง</b><p>ค้นหา SKU และกรอกจำนวนที่นับได้</p></div>
+            <div><span>03</span><b>บันทึก/ส่งผล</b><p>บันทึกร่างระหว่างทำ หรือส่งผลเมื่อครบ</p></div>
+            <div><span>04</span><b>ตรวจและอนุมัติ</b><p>ผู้มีสิทธิ์ตรวจส่วนต่างและอนุมัติ</p></div>
+          </div>
+          <p class="manual-note">
+            ผู้กรอกจะไม่เห็นยอดระบบขณะนับ เพื่อให้บันทึกยอดจริงอย่างอิสระ
+            การส่งผลยังไม่ปรับสต็อก ระบบดำเนินการหลังผู้มีสิทธิ์อนุมัติเท่านั้น
+          </p>
+        </section>
+
+        <section class="manual-section" id="sales-report">
+          <div class="section-heading">
+            <span class="section-number">08 · SALES REPORT</span>
+            <h2>รายงานการขาย</h2>
+            <p>ดูยอดขายตามช่วงเวลา ตรวจสอบบิล และส่งออกรายงาน</p>
+          </div>
+          <figure class="manual-screenshot">
+            <img
+              src="/manual-screenshots/sales-report.png"
+              alt="ภาพหน้าจอจริงรายงานยอดขาย กราฟ สรุปยอด และตาราง"
+              loading="lazy"
+            />
+            <figcaption>
+              หน้ารายงานจริง — สรุปยอด กราฟแนวโน้ม สินค้าขายดี
+              และรายละเอียดยอดขายตามช่วงเวลา
+            </figcaption>
+          </figure>
+          <ol class="manual-steps">
+            <li><b>เลือกช่วงเวลา</b><span>เลือกวัน เดือน หรือปี แล้วระบุวันที่ต้องการดู</span></li>
+            <li><b>อ่านตัวเลขสรุป</b><span>ยอดขาย จำนวนบิล จำนวนสินค้าที่ขาย และกำไรโดยประมาณ</span></li>
+            <li><b>วิเคราะห์รายละเอียด</b><span>เทียบแนวโน้มกราฟและสินค้าขายดี แล้วดูยอดตามช่วงเวลาในตาราง</span></li>
+            <li><b>เปิดบิลหรือส่งออก</b><span>เลือกเลขบิลเพื่อดูรายการ แล้วกดส่งออก CSV เมื่อต้องการนำข้อมูลไปใช้ต่อ</span></li>
+          </ol>
+          <p class="manual-note">
+            รายงานกำไรเป็นค่าประมาณที่อิงต้นทุน ณ วันที่ขาย
+            ส่วนประวัติบิลรายรายการและการคืนสินค้าอยู่ในหน้าขาย
+          </p>
+        </section>
+
+        <section class="manual-section" id="users">
+          <div class="section-heading">
+            <span class="section-number">09 · STAFF MANAGEMENT</span>
+            <h2>จัดการผู้ใช้</h2>
+            <p>สร้างบัญชีพนักงาน ค้นหา กรองตาม Role และเปลี่ยนสถานะบัญชี</p>
+          </div>
+          <figure class="manual-screenshot">
+            <img
+              src="/manual-screenshots/users-and-roles.png"
+              alt="ภาพหน้าจอจริงหน้าจัดการบัญชีและรายชื่อผู้ใช้"
+              loading="lazy"
+            />
+            <figcaption>
+              หน้าจัดการผู้ใช้ — ฟอร์มเพิ่มบัญชี ตารางค้นหา/กรอง
+              และลิงก์ไปยังบัญชีที่ปิดใช้งาน
+            </figcaption>
+          </figure>
+          <ol class="manual-steps">
+            <li><b>เพิ่มบัญชี</b><span>กำหนด ID ไม่ซ้ำ ชื่อผู้ใช้ ชื่อ-นามสกุล รหัสผ่านเริ่มต้น และ Role</span></li>
+            <li><b>ค้นหา/แบ่งหน้า</b><span>ค้นหาด้วยชื่อ ID หรือ Role และกรองบัญชีตามหน้าที่</span></li>
+            <li><b>แก้ไขบัญชี</b><span>ตรวจสอบชื่อและสิทธิ์ก่อนบันทึก; แจ้งพนักงานให้เปลี่ยนรหัสผ่านตามแนวทางร้าน</span></li>
+            <li><b>ปิดใช้งาน</b><span>ระบุเหตุผลและยืนยัน ระบบบันทึกผู้ดำเนินการ เวลา และสาเหตุใน Audit Log</span></li>
+          </ol>
+        </section>
+
+        <section class="manual-section" id="disabled-users">
+          <div class="section-heading">
+            <span class="section-number">10 · DISABLED ACCOUNTS</span>
+            <h2>บัญชีที่ปิดใช้งาน</h2>
+            <p>ค้นหาบัญชีเก่า ตรวจสอบสาเหตุ และเปิดใช้งานอีกครั้งเมื่อได้รับอนุญาต</p>
+          </div>
+          <figure class="manual-screenshot">
+            <img
+              src="/manual-screenshots/disabled-users.png"
+              alt="ภาพหน้าจอจริงรายชื่อบัญชีผู้ใช้ที่ปิดใช้งาน"
+              loading="lazy"
+            />
+            <figcaption>หน้าบัญชีที่ปิดใช้งาน เชื่อมจากเมนูจัดการผู้ใช้</figcaption>
+          </figure>
+          <ol class="manual-steps">
+            <li><b>ค้นหาบัญชี</b><span>ใช้ชื่อผู้ใช้ ชื่อจริง Role หรือเหตุผลที่ปิดบัญชี</span></li>
+            <li><b>ตรวจสอบก่อนเปิดใช้</b><span>ยืนยันตัวตนและเหตุผลทางธุรกิจ แล้วเปิดใช้งานเฉพาะเมื่อได้รับอนุมัติ</span></li>
+            <li><b>ยืนยันรายการ</b><span>การเปิดใช้จะบันทึกประวัติใน Audit Log; บัญชีจะกลับมาเข้าสู่ระบบได้ตาม Role เดิม</span></li>
+          </ol>
+        </section>
+
+        <section class="manual-section" id="roles">
+          <div class="section-heading">
+            <span class="section-number">11 · ROLES & PERMISSIONS</span>
+            <h2>จัดการ Role และสิทธิ์</h2>
+            <p>กำหนดว่างานใดบ้างที่แต่ละกลุ่มผู้ใช้เข้าถึงได้</p>
+          </div>
+          <figure class="manual-screenshot">
+            <img
+              src="/manual-screenshots/role-management.png"
+              alt="ภาพหน้าจอจริงส่วนจัดการ Role และสิทธิ์ในหน้าผู้ใช้"
+              loading="lazy"
+            />
+            <figcaption>
+              ส่วนจัดการ Role อยู่ด้านล่างหน้า Staff Management
+              แสดงสิทธิ์และจำนวนบัญชีในแต่ละ Role
+            </figcaption>
+          </figure>
+          <div class="manual-subheading">
+            <h3>ตั้งค่าสิทธิ์ของ Role</h3>
+            <p>กด “แก้ไข” ที่การ์ด Role เพื่อเปิดหน้ากำหนดสิทธิ์</p>
+          </div>
+          <figure class="manual-screenshot">
+            <img
+              src="/manual-screenshots/role-edit.png"
+              alt="ภาพหน้าจอจริงการตั้งค่าสิทธิ์แยกตาม Role"
+              loading="lazy"
+            />
+            <figcaption>
+              หน้าสิทธิ์ Role — เลือกความสามารถด้านคลัง จัดซื้อ ผู้ใช้ POS
+              ตรวจนับ และรายงาน
+            </figcaption>
+          </figure>
+          <ol class="manual-steps">
+            <li><b>สร้าง Role</b><span>ตั้งชื่อ Role ให้สื่อหน้าที่ แล้วบันทึกก่อนกำหนดสิทธิ์</span></li>
+            <li><b>กำหนดสิทธิ์เท่าที่จำเป็น</b><span>เลือกสิทธิ์คลังสินค้า จัดซื้อ จัดการผู้ใช้ ขาย รายงาน และตรวจนับตามหน้าที่จริง</span></li>
+            <li><b>ทบทวนผลกระทบ</b><span>ตรวจจำนวนผู้ใช้ใน Role ก่อนแก้ไขหรือลบ และให้ผู้ใช้ทดสอบเมนูตามสิทธิ์ใหม่</span></li>
+          </ol>
+          <p class="manual-note">
+            จำกัดสิทธิ์จัดการผู้ใช้และตั้งค่าร้านไว้เฉพาะผู้ดูแลที่รับผิดชอบ
+            การเปลี่ยนสิทธิ์อาจมีผลกับผู้ใช้ทุกบัญชีที่อยู่ใน Role นั้น
+          </p>
+        </section>
+
+        <section class="manual-section" id="returns">
+          <div class="section-heading">
+            <span class="section-number">12 · RETURN APPROVAL</span>
+            <h2>ตรวจสอบคำขอคืนสินค้า</h2>
+            <p>ผู้ดูแลตรวจรายละเอียดและตัดสินใจอนุมัติหรือไม่อนุมัติคำขอจากหน้าขาย</p>
+          </div>
+          <figure class="manual-screenshot">
+            <img
+              src="/manual-screenshots/return-requests.png"
+              alt="ภาพหน้าจอจริงรายการคำขอคืนสินค้าที่รออนุมัติ"
+              loading="lazy"
+            />
+            <figcaption>
+              หน้าคำขอคืนสินค้าแสดงบิล รายการ จำนวน เหตุผล ผู้ส่งคำขอ
+              และปุ่มพิจารณา
+            </figcaption>
+          </figure>
+          <ol class="manual-steps">
+            <li><b>ตรวจรายการ</b><span>เทียบบิล สินค้า จำนวน และเหตุผลกับข้อมูลการขาย</span></li>
+            <li><b>อนุมัติ</b><span>เมื่อข้อมูลถูกต้อง ระบบบันทึกการคืนและปรับยอดตามขั้นตอนของระบบ</span></li>
+            <li><b>ไม่อนุมัติ</b><span>ปฏิเสธเมื่อข้อมูลไม่ครบหรือไม่ตรง พร้อมแจ้งผู้ขอให้ทราบตามกระบวนการร้าน</span></li>
+            <li><b>ติดตามผล</b><span>ตรวจผลย้อนหลังใน Audit Log และตรวจยอดสต็อกหลังอนุมัติ</span></li>
+          </ol>
+        </section>
+
+        <section class="manual-section" id="audit">
+          <div class="section-heading">
+            <span class="section-number">13 · AUDIT LOG</span>
+            <h2>ประวัติกิจกรรม</h2>
+            <p>ตรวจสอบผู้ทำรายการ เวลา ประเภทกิจกรรม และรายละเอียดที่เกี่ยวข้อง</p>
+          </div>
+          <figure class="manual-screenshot">
+            <img
+              src="/manual-screenshots/audit-log.png"
+              alt="ภาพหน้าจอจริงประวัติกิจกรรมพร้อมตัวกรอง ตาราง และรายละเอียด"
+              loading="lazy"
+            />
+            <figcaption>
+              ภาพหน้าจอ Audit Log จากระบบ ข้อมูลในภาพเป็นข้อมูลตัวอย่างประกอบคู่มือ
+            </figcaption>
+          </figure>
+          <ol class="manual-steps">
+            <li><b>ค้นหาข้อมูล</b><span>ค้นด้วยชื่อผู้ใช้ ประเภทกิจกรรม เลขรายการ หรือรายละเอียด</span></li>
+            <li><b>จำกัดผลลัพธ์</b><span>กรองตามผู้ทำรายการ ประเภทกิจกรรม และช่วงวัน เดือน หรือปี</span></li>
+            <li><b>อ่านรายละเอียด</b><span>ตรวจเวลา ผู้ดำเนินการ กิจกรรม รายการอ้างอิง และข้อมูลเหตุผลประกอบ</span></li>
+            <li><b>ส่งออก CSV</b><span>ส่งออกผลการค้นหาตามตัวกรองปัจจุบันเพื่อเก็บหรือตรวจต่อ</span></li>
+          </ol>
+          <p class="manual-note">
+            Audit Log ใช้ตรวจสอบย้อนหลัง ไม่ใช่เครื่องมือแก้ข้อมูล
+            หากพบรายการผิดปกติให้บันทึกเลขอ้างอิงและแจ้งผู้ดูแลระบบ
+          </p>
+        </section>
+
+        <section class="manual-section" id="deletions">
+          <div class="section-heading">
+            <span class="section-number">14 · PRODUCT DELETION APPROVAL</span>
+            <h2>คำขอลบสินค้า</h2>
+            <p>พิจารณาคำขอก่อนนำสินค้าออกจาก Catalog โดยยังเก็บประวัติการขายไว้</p>
+          </div>
+          <figure class="manual-screenshot">
+            <img
+              src="/manual-screenshots/product-delete-requests.png"
+              alt="ภาพหน้าจอจริงคำขอลบสินค้าที่รออนุมัติ"
+              loading="lazy"
+            />
+            <figcaption>
+              หน้าคำขอลบสินค้าแสดงข้อมูลสินค้า เหตุผล ผู้ขอ และเวลาที่ส่งคำขอ
+            </figcaption>
+          </figure>
+          <ol class="manual-steps">
+            <li><b>ตรวจรายละเอียด</b><span>ยืนยันชื่อสินค้า SKU และเหตุผล พร้อมตรวจว่าคำขอถูกต้อง</span></li>
+            <li><b>อนุมัติหรือปฏิเสธ</b><span>เลือกผลตามขั้นตอนการควบคุมของร้าน ก่อนยืนยันตรวจรายการซ้ำอีกครั้ง</span></li>
+            <li><b>ติดตามประวัติ</b><span>การอนุมัติจะนำสินค้าออกจากรายการใช้งาน แต่คงประวัติการขายไว้</span></li>
+          </ol>
+          <p class="manual-note">
+            หากเพียงต้องการหยุดขายชั่วคราว ให้ปิดใช้งานสินค้าตามตัวเลือกในหน้าคลัง
+            แทนการส่งคำขอลบ
+          </p>
+        </section>
+
+        <section class="manual-section" id="settings">
+          <div class="section-heading">
+            <span class="section-number">15 · SHOP SETTINGS</span>
+            <h2>ตั้งค่าข้อมูลร้าน</h2>
+            <p>แก้ชื่อร้านและข้อมูลที่แสดงบนระบบหรือเอกสารการขาย</p>
+          </div>
+          <figure class="manual-screenshot">
+            <img
+              src="/manual-screenshots/shop-settings.png"
+              alt="ภาพหน้าจอจริงหน้าต่างตั้งค่าข้อมูลร้าน"
+              loading="lazy"
+            />
+            <figcaption>
+              หน้าต่างตั้งค่าร้านเปิดจากเมนู Shop Settings
+              และเข้าถึงได้เฉพาะผู้ดูแลที่มีสิทธิ์
+            </figcaption>
+          </figure>
+          <ol class="manual-steps">
+            <li><b>เปิดตั้งค่าร้าน</b><span>เลือก Shop Settings จากเมนูด้านซ้าย</span></li>
+            <li><b>ตรวจข้อมูล</b><span>แก้ชื่อร้าน เลขประจำตัวผู้เสียภาษี ที่อยู่ และเบอร์โทรศัพท์ให้ถูกต้อง</span></li>
+            <li><b>บันทึกและตรวจผล</b><span>บันทึกข้อมูล แล้วตรวจชื่อร้านและข้อมูลบนใบเสร็จหรือเอกสารที่เกี่ยวข้อง</span></li>
+          </ol>
+          <p class="manual-note">
+            ตั้งค่าด้วยข้อมูลจริงที่ได้รับอนุมัติจากเจ้าของร้าน
+            ห้ามใส่ข้อมูลทดสอบในระบบใช้งานจริง
+          </p>
+        </section>
+
+        <section class="manual-section" id="account">
+          <div class="section-heading">
+            <span class="section-number">16 · PROFILE & TEAM STATUS</span>
+            <h2>โปรไฟล์และสถานะการทำงาน</h2>
+            <p>ตั้งค่าสัญลักษณ์โปรไฟล์ แสดงสถานะให้ทีมทราบ และออกจากระบบ</p>
+          </div>
+          <figure class="manual-screenshot">
+            <img
+              src="/manual-screenshots/account-profile.png"
+              alt="ภาพหน้าจอจริงเมนูโปรไฟล์ สถานะการทำงาน และตั้งค่ารูปโปรไฟล์"
+              loading="lazy"
+            />
+            <figcaption>
+              เปิดเมนูโปรไฟล์จากชื่อผู้ใช้มุมขวาบน เพื่อเปลี่ยนสถานะหรือรูปโปรไฟล์
+            </figcaption>
+          </figure>
+          <ol class="manual-steps">
+            <li><b>เปลี่ยนสถานะงาน</b><span>เลือกกำลังทำงาน พักอยู่ ประชุม หรือไม่อยู่ เพื่อให้ทีมเห็นสถานะปัจจุบัน</span></li>
+            <li><b>ดูสถานะทีม</b><span>กด “ดูทีม” เพื่อตรวจสถานะการทำงานของผู้ร่วมงาน</span></li>
+            <li><b>ตั้งค่ารูปโปรไฟล์</b><span>เลือกสีประจำบัญชีหรืออัปโหลด PNG, JPEG หรือ WebP ขนาดไม่เกิน 512 KB</span></li>
+            <li><b>ออกจากระบบ</b><span>ใช้ปุ่มออกจากระบบเมื่อเลิกใช้งาน โดยเฉพาะเครื่องที่ใช้ร่วมกัน</span></li>
+          </ol>
+        </section>
+
+        <section class="manual-section" id="tips">
+          <div class="section-heading">
+            <span class="section-number">17 · QUICK TIPS</span>
+            <h2>ข้อควรรู้และการแก้ปัญหาเบื้องต้น</h2>
+          </div>
+          <div class="tips-grid">
+            <div><b>ไม่เห็นเมนู</b><span>บัญชีอาจไม่มีสิทธิ์เข้าถึงเมนูนั้น ติดต่อผู้ดูแลระบบ</span></div>
+            <div><b>สต็อกไม่เพิ่ม</b><span>ตรวจว่าบันทึกรับสินค้าในหน้า Receiving แล้ว ไม่ใช่แค่สร้างคำสั่งซื้อ</span></div>
+            <div><b>ค้นหาไม่พบ</b><span>ล้างคำค้น/ตัวกรอง หรือเลือกช่วงวันที่ให้ถูกต้อง</span></div>
+            <div><b>ยอดไม่ตรง</b><span>ตรวจประวัติกิจกรรมและรายการเคลื่อนไหวสต็อกก่อนแก้ไขข้อมูล</span></div>
+          </div>
+          <p class="manual-disclaimer">
+            หน้าจอและเมนูที่มองเห็นขึ้นอยู่กับ Role และสิทธิ์ของผู้ใช้
+            หากพบข้อผิดพลาด ให้บันทึกเลขบิล/รายการและแจ้งผู้ดูแลระบบ
+          </p>
+        </section>
+
+        <footer class="manual-footer">
+          <span>ALLin shop · คู่มือการใช้งานระบบจัดการคลังสินค้า</span>
+          <a href="#start">กลับไปด้านบน ↑</a>
+        </footer>
+      </article>
+    </main>
+    <script>
+      async function printManual() {
+        const screenshots = [
+          ...document.querySelectorAll(".manual-screenshot img"),
+        ];
+        await Promise.all(
+          screenshots.map((image) => {
+            image.loading = "eager";
+            return image.decode();
+          }),
+        );
+        window.print();
+      }
+    </script>
+  </body>
+</html>

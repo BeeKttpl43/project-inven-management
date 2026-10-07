@@ -27,20 +27,6 @@ app.use((req, res, next) => {
   next();
 });
 app.use(
-  express.static("public", {
-    setHeaders: (res, filePath) => {
-      if (filePath.endsWith(".html")) {
-        res.setHeader(
-          "Cache-Control",
-          "no-store, no-cache, must-revalidate, private",
-        );
-        res.setHeader("Pragma", "no-cache");
-      }
-    },
-  }),
-);
-
-app.use(
   session({
     secret: process.env.SESSION_SECRET || "local-development-session-secret",
     resave: false,
@@ -123,6 +109,60 @@ app.use((req, res, next) => {
       res.status(500).json({ message: "ไม่สามารถตรวจสอบสถานะผู้ใช้ได้" });
     });
 });
+
+app.use((req, res, next) => {
+  const isManualAsset =
+    req.path === "/user-manual.html" ||
+    req.path === "/user-manual.css" ||
+    req.path === "/user-manual.pdf" ||
+    req.path.startsWith("/manual-screenshots/");
+  if (!isManualAsset) return next();
+
+  res.setHeader(
+    "Cache-Control",
+    "no-store, no-cache, must-revalidate, private",
+  );
+  res.setHeader("Pragma", "no-cache");
+  res.setHeader("Vary", "Cookie");
+
+  if (!req.session?.user) return res.redirect("/login.html");
+
+  pool
+    .query(
+      `SELECT 1
+         FROM users
+         WHERE user_id = $1
+           AND LOWER(role) = 'admin'
+           AND is_active = true
+           AND is_deleted = false`,
+      [req.session.user.id],
+    )
+    .then((result) => {
+      if (result.rows.length > 0) return next();
+      return res
+        .status(403)
+        .type("text")
+        .send("ไม่มีสิทธิ์เข้าถึงหน้านี้ (เฉพาะ Admin เท่านั้น)");
+    })
+    .catch((error) => {
+      console.error("Manual page permission check failed:", error.message);
+      res.status(500).type("text").send("ไม่สามารถตรวจสอบสิทธิ์ได้");
+    });
+});
+
+app.use(
+  express.static("public", {
+    setHeaders: (res, filePath) => {
+      if (filePath.endsWith(".html")) {
+        res.setHeader(
+          "Cache-Control",
+          "no-store, no-cache, must-revalidate, private",
+        );
+        res.setHeader("Pragma", "no-cache");
+      }
+    },
+  }),
+);
 
 async function ensureSalesSellerColumn() {
   await pool.query(`

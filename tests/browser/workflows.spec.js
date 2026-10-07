@@ -212,6 +212,93 @@ test("authenticated sidebar branding uses the configured shop name", async ({
   );
 });
 
+test("admin users can open and download the user manual", async ({
+  page,
+}) => {
+  await mockApi(
+    page,
+    permissions({ can_use_pos: true, can_manage_users: true }),
+    async ({ path }) => {
+      if (path === "/api/me") {
+        return {
+          body: {
+            loggedIn: true,
+            user: {
+              id: stocktakeUserId,
+              username: "browser_admin",
+              role: "ADMIN",
+              avatar_emoji: null,
+              has_avatar: false,
+            },
+            permissions: permissions({
+              can_use_pos: true,
+              can_manage_users: true,
+            }),
+          },
+        };
+      }
+      return undefined;
+    },
+  );
+
+  await page.goto("/pos.html");
+  const manualLink = page.locator('.nav-link-btn[data-nav-item="manual"]');
+  await expect(manualLink).toBeVisible();
+  await manualLink.click();
+  await expect(page).toHaveURL(/\/user-manual\.html$/);
+  await expect(
+    page.getByRole("heading", { name: /คู่มือการใช้งาน/ }),
+  ).toBeVisible();
+  const screenshots = page.locator(".manual-screenshot img");
+  await expect(screenshots).toHaveCount(19);
+  await screenshots.evaluateAll((images) =>
+    Promise.all(
+      images.map((image) => {
+        image.loading = "eager";
+        return image.decode();
+      }),
+    ),
+  );
+
+  const downloadPromise = page.waitForEvent("download");
+  await page.getByRole("link", { name: /ดาวน์โหลด PDF/ }).click();
+  const download = await downloadPromise;
+  expect(download.suggestedFilename()).toBe("user-manual.pdf");
+});
+
+test("non-admin users do not see the user manual menu", async ({ page }) => {
+  await mockApi(
+    page,
+    permissions({ can_use_pos: true, can_manage_users: true }),
+    async ({ path }) => {
+      if (path === "/api/me") {
+        return {
+          body: {
+            loggedIn: true,
+            user: {
+              id: stocktakeUserId,
+              username: "browser_manager",
+              role: "manager",
+              avatar_emoji: null,
+              has_avatar: false,
+            },
+            permissions: permissions({
+              can_use_pos: true,
+              can_manage_users: true,
+            }),
+          },
+        };
+      }
+      return undefined;
+    },
+  );
+
+  await page.goto("/pos.html");
+  await expect(
+    page.locator('.nav-link-btn[data-nav-item="manual"]'),
+  ).toBeHidden();
+});
+
 test("audit log filters activities, paginates results, and exports CSV", async ({
   page,
 }) => {
