@@ -107,55 +107,66 @@
             <div class="card-body">
               <form id="purchase-form" class="row g-3">
                 <div class="col-md-7">
-                  <label class="form-label">ซัพพลายเออร์ / ร้านที่รับมา</label>
-                  <input
-                    id="supplier_name"
-                    class="form-control"
-                    placeholder="เช่น บริษัท เครื่องเขียนไทย จำกัด"
-                    list="supplier-options"
-                    required
-                  />
-                  <datalist id="supplier-options"></datalist>
+                  <label class="form-label">ซัพพลายเออร์ของใบสั่งซื้อนี้</label>
+                  <div id="purchase-supplier-summary" class="supplier-order-summary">
+                    <span class="supplier-order-avatar">?</span>
+                    <span>
+                      <strong id="purchase-supplier-name">ยังไม่ได้เลือกซัพพลายเออร์</strong>
+                      <small id="purchase-supplier-info">เลือกสินค้าก่อน แล้วเปรียบเทียบราคาแต่ละเจ้า</small>
+                    </span>
+                  </div>
                 </div>
                 <div class="col-md-5">
-                  <label class="form-label">เลขที่ใบส่งของ</label>
+                  <label class="form-label" for="document_no"
+                    >เลขที่อ้างอิงจากซัพพลายเออร์</label
+                  >
                   <input
                     id="document_no"
                     class="form-control"
-                    placeholder="INV-2026-001"
+                    placeholder="เช่น QT-2026-001"
                   />
                 </div>
-                <div class="col-md-7">
-                  <label class="form-label">สินค้า</label>
+                <div class="col-md-8">
+                  <label class="form-label" for="purchase-product-picker"
+                    >เพิ่มสินค้าในใบสั่งซื้อ</label
+                  >
                   <select
-                    id="purchase-product"
+                    id="purchase-product-picker"
                     class="form-select"
-                    required
                   ></select>
                 </div>
-                <div class="col-md-5">
-                  <label class="form-label">ต้นทุนต่อหน่วยของรอบนี้</label>
-                  <input
-                    id="unit_cost"
-                    type="number"
-                    min="0"
-                    step="0.01"
-                    class="form-control"
-                    required
-                  />
+                <div class="col-md-4 d-flex align-items-end">
+                  <button
+                    id="add-purchase-item"
+                    class="btn btn-outline-primary w-100"
+                    type="button"
+                  >
+                    เทียบราคา / เลือกซัพพลายเออร์
+                  </button>
                 </div>
-                <div class="col-md-5">
-                  <label class="form-label">จำนวนที่สั่งซื้อ</label>
-                  <input
-                    id="purchase-quantity"
-                    type="number"
-                    min="1"
-                    step="1"
-                    class="form-control"
-                    required
-                  />
+                <div class="col-12">
+                  <div class="table-responsive purchase-lines-scroll">
+                    <table class="table align-middle purchase-lines-table mb-0">
+                      <thead class="table-light">
+                        <tr>
+                          <th>สินค้า</th>
+                          <th style="min-width: 130px">ต้นทุน/หน่วย</th>
+                          <th style="min-width: 110px">จำนวน</th>
+                          <th class="text-end">รวม</th>
+                          <th></th>
+                        </tr>
+                      </thead>
+                      <tbody id="purchase-items">
+                        <tr class="purchase-lines-empty">
+                          <td colspan="5" class="text-center text-muted py-4">
+                            เลือกสินค้าแล้วกด “เพิ่มรายการ”
+                          </td>
+                        </tr>
+                      </tbody>
+                    </table>
+                  </div>
                 </div>
-                <div class="col-md-5">
+                <div class="col-md-6">
                   <label class="form-label" for="shipping_cost"
                     >ค่าขนส่ง (บาท)</label
                   >
@@ -168,28 +179,20 @@
                     class="form-control"
                   />
                 </div>
-                <div class="col-12">
+                <div class="col-md-6">
                   <div
                     class="purchase-estimate"
                     role="status"
                     aria-live="polite"
                   >
                     <span>
-                      ยอดสั่งซื้อโดยประมาณ
-                      <small>จำนวน × ต้นทุนต่อหน่วย + ค่าขนส่ง</small>
+                      ยอดรวมใบสั่งซื้อ
+                      <small>รวมสินค้าทุกรายการและค่าขนส่ง</small>
                     </span>
                     <strong id="purchase-estimate-value"
-                      >กรอกจำนวนและต้นทุน</strong
+                      >0.00 ฿</strong
                     >
                   </div>
-                </div>
-                <div class="col-md-7">
-                  <label class="form-label">ช่องทางติดต่อซัพพลายเออร์</label>
-                  <input
-                    id="supplier_contact"
-                    class="form-control"
-                    placeholder="โทรศัพท์ / Line / เว็บไซต์"
-                  />
                 </div>
                 <div class="col-12">
                   <label class="form-label">หมายเหตุ</label>
@@ -287,30 +290,175 @@
           class="card-header bg-white d-flex justify-content-between align-items-center py-3"
         >
           <div>
-            <h5 class="mb-1">Supplier Management</h5>
+            <h5 class="mb-1">คู่ค้าและราคาสินค้า</h5>
             <small class="text-muted"
-              >เจ้าประจำจากประวัติการสั่งซื้อ
-              ราคาและข้อมูลติดต่อครั้งล่าสุด</small
+              >จัดการผู้จำหน่ายและราคาต้นทุนแยกตามสินค้า</small
             >
           </div>
           <span id="supplier-count" class="badge text-bg-light">0 เจ้า</span>
         </div>
-        <div class="card-body p-0 table-responsive">
+        <div class="card-body">
+          <div class="row g-4">
+            <div class="col-lg-5">
+              <div class="supplier-editor-panel h-100">
+                <h6 class="fw-bold mb-3">เพิ่มซัพพลายเออร์</h6>
+                <form id="supplier-form" class="row g-2">
+                  <div class="col-12">
+                    <label class="form-label" for="supplier-name-input"
+                      >ชื่อบริษัท / ร้านค้า</label
+                    >
+                    <input
+                      id="supplier-name-input"
+                      class="form-control"
+                      maxlength="150"
+                      required
+                      placeholder="เช่น บริษัท เครื่องเขียนไทย จำกัด"
+                    />
+                  </div>
+                  <div class="col-md-6">
+                    <label class="form-label" for="supplier-contact-input"
+                      >ผู้ติดต่อ</label
+                    >
+                    <input
+                      id="supplier-contact-input"
+                      class="form-control"
+                      placeholder="ชื่อผู้ประสานงาน"
+                    />
+                  </div>
+                  <div class="col-md-6">
+                    <label class="form-label" for="supplier-phone-input"
+                      >โทรศัพท์</label
+                    >
+                    <input
+                      id="supplier-phone-input"
+                      class="form-control"
+                      type="tel"
+                    />
+                  </div>
+                  <div class="col-12">
+                    <label class="form-label" for="supplier-email-input"
+                      >อีเมล</label
+                    >
+                    <input
+                      id="supplier-email-input"
+                      class="form-control"
+                      type="email"
+                    />
+                  </div>
+                  <div class="col-12">
+                    <label class="form-label" for="supplier-address-input"
+                      >ที่อยู่ (ไม่บังคับ)</label
+                    >
+                    <textarea
+                      id="supplier-address-input"
+                      class="form-control"
+                      rows="2"
+                    ></textarea>
+                  </div>
+                  <div class="col-12">
+                    <button class="btn btn-primary" type="submit">
+                      บันทึกซัพพลายเออร์
+                    </button>
+                  </div>
+                </form>
+              </div>
+            </div>
+            <div class="col-lg-7">
+              <div class="supplier-editor-panel h-100">
+                <h6 class="fw-bold mb-3">กำหนดราคาซัพพลายเออร์ต่อสินค้า</h6>
+                <form id="supplier-price-form" class="row g-2">
+                  <div class="col-md-6">
+                    <label class="form-label" for="price-supplier"
+                      >ซัพพลายเออร์</label
+                    >
+                    <select id="price-supplier" class="form-select" required>
+                      <option value="">เลือกซัพพลายเออร์</option>
+                    </select>
+                  </div>
+                  <div class="col-md-6">
+                    <label class="form-label" for="price-product"
+                      >สินค้าในแคตตาล็อก</label
+                    >
+                    <select id="price-product" class="form-select" required>
+                      <option value="">เลือกสินค้า</option>
+                    </select>
+                  </div>
+                  <div class="col-md-6">
+                    <label class="form-label" for="supplier-sku"
+                      >รหัสสินค้าของคู่ค้า</label
+                    >
+                    <input id="supplier-sku" class="form-control" />
+                  </div>
+                  <div class="col-md-6">
+                    <label class="form-label" for="supplier-unit-cost"
+                      >ราคาต่อหน่วย (บาท)</label
+                    >
+                    <input
+                      id="supplier-unit-cost"
+                      class="form-control"
+                      type="number"
+                      min="0"
+                      step="0.01"
+                      required
+                    />
+                  </div>
+                  <div class="col-md-6">
+                    <label class="form-label" for="supplier-minimum"
+                      >จำนวนสั่งขั้นต่ำ</label
+                    >
+                    <input
+                      id="supplier-minimum"
+                      class="form-control"
+                      type="number"
+                      min="1"
+                      step="1"
+                      value="1"
+                      required
+                    />
+                  </div>
+                  <div class="col-md-6">
+                    <label class="form-label" for="supplier-lead-time"
+                      >ระยะเวลาจัดส่ง (วัน)</label
+                    >
+                    <input
+                      id="supplier-lead-time"
+                      class="form-control"
+                      type="number"
+                      min="0"
+                      step="1"
+                      placeholder="ไม่ระบุ"
+                    />
+                  </div>
+                  <div class="col-12">
+                    <button class="btn btn-outline-primary" type="submit">
+                      บันทึกราคา / เงื่อนไขสินค้า
+                    </button>
+                  </div>
+                </form>
+                <div id="supplier-offer-list" class="supplier-offer-list mt-3">
+                  <p class="text-muted small mb-0">
+                    เลือกซัพพลายเออร์เพื่อดูสินค้าที่มีราคาอ้างอิง
+                  </p>
+                </div>
+              </div>
+            </div>
+          </div>
+          <hr class="my-4" />
           <table class="table align-middle mb-0 supplier-table">
             <thead class="table-light">
               <tr>
                 <th>ซัพพลายเออร์</th>
-                <th>ติดต่อ</th>
-                <th>สินค้า</th>
+                <th>ผู้ติดต่อ</th>
+                <th>มีราคา</th>
                 <th>สั่งซื้อ</th>
-                <th>ราคาล่าสุด</th>
+                <th>เบอร์ติดต่อ</th>
                 <th>สั่งล่าสุด</th>
               </tr>
             </thead>
             <tbody id="supplier-list">
               <tr>
                 <td colspan="6" class="text-center text-muted py-4">
-                  กำลังโหลดข้อมูล Supplier...
+                  กำลังโหลดข้อมูลซัพพลายเออร์...
                 </td>
               </tr>
             </tbody>
@@ -353,6 +501,47 @@
         </div>
       </section>
     </main>
+
+    <div
+      id="supplier-offer-modal"
+      class="receive-modal supplier-offer-modal"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="supplier-offer-title"
+      hidden
+    >
+      <div class="receive-modal-backdrop" data-close-offer-modal></div>
+      <section class="receive-modal-card supplier-offer-modal-card">
+        <button
+          class="receive-modal-close"
+          type="button"
+          aria-label="ปิดหน้าต่าง"
+          data-close-offer-modal
+        >
+          ×
+        </button>
+        <div class="receive-modal-kicker">COMPARE SUPPLIERS</div>
+        <h2 id="supplier-offer-title">เลือกร้านค้าและเทียบต้นทุน</h2>
+        <p class="receive-modal-copy">
+          เลือกซัพพลายเออร์ที่ต้องการ ระบบเรียงราคาต่อชิ้นจากถูกไปแพง
+        </p>
+        <div class="supplier-offer-product">
+          <span class="supplier-offer-product-icon">▦</span>
+          <span>
+            <strong id="supplier-offer-product-name">สินค้า</strong>
+            <small id="supplier-offer-product-meta"></small>
+          </span>
+        </div>
+        <div id="supplier-offer-choices" class="supplier-offer-choices">
+          <div class="text-center text-muted py-4">กำลังเปรียบเทียบราคา…</div>
+        </div>
+        <div
+          id="supplier-offer-notice"
+          class="alert alert-warning mt-3 mb-0 d-none"
+          role="status"
+        ></div>
+      </section>
+    </div>
 
     <div
       id="supplier-history-panel"
@@ -406,38 +595,293 @@
       let categories = [];
       let purchaseHistory = [];
       let suppliers = [];
+      let supplierPrices = [];
+      let activeSupplierId = "";
+      let purchaseLines = [];
+      let pendingProductId = null;
+      let currentSupplierOffers = [];
+
+      function escapeHtml(value) {
+        return String(value ?? "").replace(/[&<>"']/g, (char) => ({
+          "&": "&amp;",
+          "<": "&lt;",
+          ">": "&gt;",
+          '"': "&quot;",
+          "'": "&#39;",
+        })[char]);
+      }
+
       function updatePurchaseEstimate() {
-        const unitCostInput = document.getElementById("unit_cost");
-        const unitCost = Number(unitCostInput.value);
-        const quantityInput = document.getElementById("purchase-quantity");
-        const quantity = Number(quantityInput.value);
+        let subtotal = 0;
+        document.querySelectorAll(".purchase-line-row").forEach((row) => {
+          const unitCost = Number(row.querySelector(".purchase-line-cost").value);
+          const quantity = Number(row.querySelector(".purchase-line-quantity").value);
+          const lineTotal = unitCost * quantity;
+          subtotal += Number.isFinite(lineTotal) ? lineTotal : 0;
+          row.querySelector(".purchase-line-total").textContent =
+            formatMoney(lineTotal);
+        });
         const shippingCost = Number(
           document.getElementById("shipping_cost").value || 0,
         );
         const estimate = document.getElementById("purchase-estimate-value");
-
-        if (
-          !unitCostInput.value ||
-          !quantityInput.value ||
-          !Number.isInteger(quantity) ||
-          quantity <= 0 ||
-          !Number.isFinite(unitCost) ||
-          unitCost < 0 ||
-          !Number.isFinite(shippingCost) ||
-          shippingCost < 0
-        ) {
-          estimate.textContent = "กรอกจำนวนและต้นทุน";
-          return;
-        }
-
-        estimate.textContent = formatMoney(unitCost * quantity + shippingCost);
+        estimate.textContent = formatMoney(subtotal + shippingCost);
       }
 
-      ["unit_cost", "purchase-quantity", "shipping_cost"].forEach((id) => {
-        document
-          .getElementById(id)
-          .addEventListener("input", updatePurchaseEstimate);
-      });
+      document
+        .getElementById("shipping_cost")
+        .addEventListener("input", updatePurchaseEstimate);
+
+      function renderPurchaseLines() {
+        const tbody = document.getElementById("purchase-items");
+        tbody.innerHTML = purchaseLines.length
+          ? purchaseLines
+              .map((line) => {
+                const product = products.find(
+                  (item) => Number(item.product_id) === line.productId,
+                );
+                const sourceLabel = {
+                  catalog: "ราคาที่บันทึกไว้",
+                  history: "ราคาจากคำสั่งซื้อล่าสุด",
+                  unset: "อ้างอิงต้นทุนสินค้า",
+                }[line.priceSource] || "ราคาจากซัพพลายเออร์";
+                return `
+                  <tr class="purchase-line-row" data-product-id="${line.productId}">
+                    <td>
+                      <strong>${escapeHtml(product?.product_name)}</strong>
+                      <small class="d-block text-muted">${escapeHtml(product?.sku || "")} · ${sourceLabel}${line.supplierSku ? ` · รหัสคู่ค้า ${escapeHtml(line.supplierSku)}` : ""}</small>
+                    </td>
+                    <td><input class="form-control form-control-sm purchase-line-cost" type="number" min="0" step="0.01" value="${line.unitCost}" aria-label="ต้นทุน ${escapeHtml(product?.product_name)}"></td>
+                    <td><input class="form-control form-control-sm purchase-line-quantity" type="number" min="${line.minimum}" step="1" value="${line.quantity}" aria-label="จำนวน ${escapeHtml(product?.product_name)}"><small class="d-block text-muted">ขั้นต่ำ ${line.minimum}</small></td>
+                    <td class="text-end fw-semibold purchase-line-total">${formatMoney(line.unitCost * line.quantity)}</td>
+                    <td><button class="btn btn-sm btn-outline-danger remove-purchase-line" type="button" aria-label="นำ ${escapeHtml(product?.product_name)} ออกจากใบสั่งซื้อ">×</button></td>
+                  </tr>
+                `;
+              })
+              .join("")
+          : '<tr class="purchase-lines-empty"><td colspan="5" class="text-center text-muted py-4">เลือกสินค้าแล้วกด “เพิ่มรายการ”</td></tr>';
+        updatePurchaseEstimate();
+      }
+
+      document
+        .getElementById("purchase-items")
+        .addEventListener("input", (event) => {
+          const row = event.target.closest(".purchase-line-row");
+          if (!row) return;
+          const line = purchaseLines.find(
+            (item) => item.productId === Number(row.dataset.productId),
+          );
+          if (event.target.classList.contains("purchase-line-cost")) {
+            line.unitCost = Number(event.target.value);
+          }
+          if (event.target.classList.contains("purchase-line-quantity")) {
+            line.quantity = Number(event.target.value);
+          }
+          updatePurchaseEstimate();
+        });
+      document
+        .getElementById("purchase-items")
+        .addEventListener("click", (event) => {
+          const button = event.target.closest(".remove-purchase-line");
+          if (!button) return;
+          const row = button.closest(".purchase-line-row");
+          purchaseLines = purchaseLines.filter(
+            (line) => line.productId !== Number(row.dataset.productId),
+          );
+          if (!purchaseLines.length) {
+            activeSupplierId = "";
+            supplierPrices = [];
+            document.getElementById("purchase-supplier-name").textContent =
+              "ยังไม่ได้เลือกซัพพลายเออร์";
+            document.getElementById("purchase-supplier-info").textContent =
+              "เลือกสินค้าก่อน แล้วเปรียบเทียบราคาแต่ละเจ้า";
+            document.querySelector(".supplier-order-avatar").textContent = "?";
+          }
+          renderPurchaseLines();
+        });
+
+      document
+        .getElementById("add-purchase-item")
+        .addEventListener("click", openSelectedProductOffers);
+
+      document
+        .getElementById("purchase-product-picker")
+        .addEventListener("change", openSelectedProductOffers);
+
+      async function openSelectedProductOffers() {
+          const productId = Number(
+            document.getElementById("purchase-product-picker").value,
+          );
+          if (!productId) {
+            setInlineBanner("เลือกสินค้าที่ต้องการเปรียบเทียบราคา", "error");
+            return;
+          }
+          if (purchaseLines.some((line) => line.productId === productId)) {
+            setInlineBanner("สินค้านี้อยู่ในใบสั่งซื้อแล้ว", "error");
+            return;
+          }
+          const product = products.find(
+            (item) => Number(item.product_id) === productId,
+          );
+          if (!product) return;
+          pendingProductId = productId;
+          currentSupplierOffers = [];
+          document.getElementById("supplier-offer-product-name").textContent =
+            product.product_name;
+          document.getElementById("supplier-offer-product-meta").textContent =
+            `${product.sku || "ไม่มี SKU"} · ต้นทุนล่าสุดในระบบ ${formatMoney(product.cost_price || 0)} / ชิ้น`;
+          const choices = document.getElementById("supplier-offer-choices");
+          choices.innerHTML =
+            '<div class="text-center text-muted py-4">กำลังเปรียบเทียบราคาจากซัพพลายเออร์…</div>';
+          document.getElementById("supplier-offer-notice").classList.add("d-none");
+          document.getElementById("supplier-offer-modal").hidden = false;
+          try {
+            const response = await fetch(
+              `/api/products/${encodeURIComponent(productId)}/supplier-offers`,
+              { cache: "no-store" },
+            );
+            const offers = await response.json();
+            if (!response.ok) {
+              throw new Error(offers.message || "โหลดราคาซัพพลายเออร์ไม่สำเร็จ");
+            }
+            currentSupplierOffers = offers;
+            renderSupplierOffers(product);
+          } catch (error) {
+            choices.innerHTML = `<div class="alert alert-danger mb-0">${escapeHtml(error.message || "โหลดราคาซัพพลายเออร์ไม่สำเร็จ")}</div>`;
+          }
+      }
+
+      function renderSupplierOffers(product) {
+        const choices = document.getElementById("supplier-offer-choices");
+        if (!currentSupplierOffers.length) {
+          choices.innerHTML =
+            '<div class="supplier-offer-empty"><strong>ยังไม่มีซัพพลายเออร์ในระบบ</strong><span>เพิ่มซัพพลายเออร์ได้จากส่วน “คู่ค้าและราคาสินค้า”</span></div>';
+          return;
+        }
+        const pricedOffers = currentSupplierOffers.filter(
+          (offer) => offer.unit_cost !== null,
+        );
+        const cheapest = pricedOffers.length
+          ? Number(pricedOffers[0].unit_cost)
+          : null;
+        choices.innerHTML = currentSupplierOffers
+          .map((offer) => {
+            const isLocked =
+              activeSupplierId &&
+              Number(activeSupplierId) !== Number(offer.supplier_id);
+            const hasPrice = offer.unit_cost !== null;
+            const cost = hasPrice
+              ? Number(offer.unit_cost)
+              : Number(product.cost_price || 0);
+            const isCheapest = hasPrice && cost === cheapest;
+            const priceNote = {
+              catalog: "ราคาที่บันทึกไว้",
+              history: "ราคาจากคำสั่งซื้อล่าสุด",
+              unset: "ยังไม่มีราคา · ใช้ต้นทุนล่าสุดชั่วคราว",
+            }[offer.price_source];
+            return `
+              <button
+                type="button"
+                class="supplier-offer-option${isCheapest ? " is-cheapest" : ""}${isLocked ? " is-locked" : ""}"
+                data-supplier-id="${offer.supplier_id}"
+                ${isLocked ? "disabled" : ""}
+                aria-label="เลือก ${escapeHtml(offer.supplier_name)} ราคา ${formatMoney(cost)} ต่อชิ้น"
+              >
+                <span class="supplier-offer-option-main">
+                  <span class="supplier-offer-vendor-mark">${escapeHtml(offer.supplier_name.slice(0, 1).toUpperCase())}</span>
+                  <span class="supplier-offer-vendor">
+                    <strong>${escapeHtml(offer.supplier_name)}</strong>
+                    <small>${escapeHtml(offer.contact_name || offer.phone || priceNote)}</small>
+                  </span>
+                </span>
+                <span class="supplier-offer-cost">
+                  <strong>${hasPrice ? formatMoney(cost) : "ไม่ระบุ"}</strong>
+                  <small>${hasPrice ? "/ ชิ้น" : priceNote}</small>
+                </span>
+                <span class="supplier-offer-terms">
+                  <span>ขั้นต่ำ ${Number(offer.min_order_quantity || 1)} ชิ้น</span>
+                  ${offer.lead_time_days === null ? "" : `<span>ส่ง ${Number(offer.lead_time_days)} วัน</span>`}
+                  ${isCheapest ? '<span class="supplier-cheapest-badge">ราคาต่ำสุด</span>' : ""}
+                  ${isLocked ? '<span class="supplier-locked-badge">ใบนี้เลือกเจ้าอื่นแล้ว</span>' : ""}
+                </span>
+                <span class="supplier-offer-choose">${isLocked ? "เลือกไม่ได้" : "เลือกเจ้านี้"} <span aria-hidden="true">→</span></span>
+              </button>
+            `;
+          })
+          .join("");
+        choices.querySelectorAll(".supplier-offer-option:not(:disabled)").forEach(
+          (button) => {
+            button.addEventListener("click", () =>
+              chooseSupplierOffer(Number(button.dataset.supplierId)),
+            );
+          },
+        );
+      }
+
+      async function chooseSupplierOffer(supplierId) {
+        const offer = currentSupplierOffers.find(
+          (item) => Number(item.supplier_id) === supplierId,
+        );
+        const product = products.find(
+          (item) => Number(item.product_id) === pendingProductId,
+        );
+        if (!offer || !product) return;
+        if (activeSupplierId && Number(activeSupplierId) !== supplierId) {
+          const notice = document.getElementById("supplier-offer-notice");
+          notice.textContent =
+            "ใบสั่งซื้อหนึ่งใบเลือกได้หนึ่งซัพพลายเออร์ หากต้องการสั่งจากเจ้านี้ ให้นำรายการเดิมออกก่อน";
+          notice.classList.remove("d-none");
+          return;
+        }
+        activeSupplierId = String(supplierId);
+        const supplier = suppliers.find(
+          (item) => Number(item.supplier_id) === supplierId,
+        );
+        document.getElementById("purchase-supplier-name").textContent =
+          offer.supplier_name;
+        document.getElementById("purchase-supplier-info").textContent =
+          `${offer.contact_name || offer.phone || "ซัพพลายเออร์ที่เลือก"} · เลือกแล้วสำหรับใบสั่งซื้อนี้`;
+        document.querySelector(".supplier-order-avatar").textContent =
+          offer.supplier_name.slice(0, 1).toUpperCase();
+        document.getElementById("supplier-offer-modal").hidden = true;
+        document.getElementById("price-supplier").value = String(supplierId);
+        await loadSupplierProducts();
+
+        const savedOffer = supplierPrices.find(
+          (item) => Number(item.product_id) === pendingProductId,
+        );
+        const cost = Number(
+          offer.unit_cost ?? product.cost_price ?? 0,
+        );
+        const minimum = Number(
+          offer.min_order_quantity || savedOffer?.min_order_quantity || 1,
+        );
+        purchaseLines.push({
+          productId: pendingProductId,
+          minimum,
+          unitCost: cost,
+          quantity: minimum,
+          priceSource: offer.price_source,
+          supplierSku: offer.supplier_sku,
+        });
+        renderPurchaseLines();
+        document.getElementById("purchase-product-picker").value = "";
+        pendingProductId = null;
+        if (supplier) {
+          document.getElementById("purchase-supplier-name").textContent =
+            supplier.supplier_name;
+        }
+      }
+
+      document
+        .querySelectorAll("[data-close-offer-modal]")
+        .forEach((button) =>
+          button.addEventListener("click", () => {
+            document.getElementById("supplier-offer-modal").hidden = true;
+            document.getElementById("purchase-product-picker").value = "";
+            pendingProductId = null;
+          }),
+        );
 
       async function checkAuth() {
         const response = await fetch("/api/me");
@@ -503,10 +947,10 @@
               <div class="reorder-item">
                 <div>
                   <div class="d-flex align-items-center gap-2 mb-1">
-                    <strong>${product.product_name}</strong>
+                    <strong>${escapeHtml(product.product_name)}</strong>
                     <span class="reorder-chip">${product.current_stock} / ${Number(product.reorder_point ?? 10)} ชิ้น</span>
                   </div>
-                  <small class="text-muted">${product.sku || "—"} · ${product.category_name || "ทั่วไป"}</small>
+                  <small class="text-muted">${escapeHtml(product.sku || "—")} · ${escapeHtml(product.category_name || "ทั่วไป")}</small>
                 </div>
                 <button
                   class="btn btn-sm btn-primary reorder-action"
@@ -523,19 +967,10 @@
         list.querySelectorAll(".reorder-action").forEach((button) => {
           button.addEventListener("click", () => {
             const productId = button.dataset.productId;
-            const select = document.getElementById("purchase-product");
+            const select = document.getElementById("purchase-product-picker");
             if (select) {
               select.value = productId;
-              const option = select.selectedOptions[0];
-              if (option) {
-                document.getElementById("unit_cost").value =
-                  option.dataset.cost || "";
-              }
-              const supplierInput = document.getElementById("supplier_name");
-              if (supplierInput && !supplierInput.value.trim()) {
-                supplierInput.focus();
-              }
-              updatePurchaseEstimate();
+              select.dispatchEvent(new Event("change"));
               window.scrollTo({ top: 120, behavior: "smooth" });
             }
           });
@@ -545,28 +980,29 @@
       async function loadProducts() {
         const response = await fetch("/api/products");
         products = await response.json();
-        const select = document.getElementById("purchase-product");
+        const select = document.getElementById("purchase-product-picker");
         select.innerHTML =
           '<option value="">-- เลือกสินค้า --</option>' +
           products
             .map(
               (p) =>
-                `<option value="${p.product_id}" data-cost="${p.cost_price || 0}">${p.sku} · ${p.product_name} · คงเหลือ ${p.current_stock}</option>`,
+                `<option value="${p.product_id}">${escapeHtml(p.sku)} · ${escapeHtml(p.product_name)} · คงเหลือ ${p.current_stock}</option>`,
             )
             .join("");
-        select.onchange = () => {
-          const option = select.selectedOptions[0];
-          document.getElementById("unit_cost").value =
-            option?.dataset.cost || "";
-          updatePurchaseEstimate();
-        };
+        document.getElementById("price-product").innerHTML =
+          '<option value="">เลือกสินค้า</option>' +
+          products
+            .map(
+              (p) =>
+                `<option value="${p.product_id}">${escapeHtml(p.sku)} · ${escapeHtml(p.product_name)}</option>`,
+            )
+            .join("");
         renderReorderQueue();
         const requestedProduct = new URLSearchParams(
           window.location.search,
         ).get("product_id");
         if (requestedProduct) {
           select.value = requestedProduct;
-          select.dispatchEvent(new Event("change"));
         }
       }
       async function loadCategories() {
@@ -585,13 +1021,18 @@
         .getElementById("purchase-form")
         .addEventListener("submit", async (event) => {
           event.preventDefault();
+          if (!purchaseLines.length) {
+            setInlineBanner("เพิ่มสินค้าอย่างน้อยหนึ่งรายการก่อนสร้างใบสั่งซื้อ", "error");
+            return;
+          }
           const body = {
-            supplier_name: document.getElementById("supplier_name").value,
-            supplier_contact: document.getElementById("supplier_contact").value,
+            supplier_id: activeSupplierId,
             document_no: document.getElementById("document_no").value,
-            product_id: document.getElementById("purchase-product").value,
-            quantity: document.getElementById("purchase-quantity").value,
-            unit_cost: document.getElementById("unit_cost").value,
+            items: purchaseLines.map((line) => ({
+              product_id: line.productId,
+              quantity: line.quantity,
+              unit_cost: line.unitCost,
+            })),
             shipping_cost: document.getElementById("shipping_cost").value,
             notes: document.getElementById("purchase-notes").value,
           };
@@ -611,11 +1052,95 @@
           );
           if (response.ok) {
             event.target.reset();
-            updatePurchaseEstimate();
-            loadOrders();
-            Promise.all([loadSuppliers(), loadSupplierHistory()]);
-            loadProducts();
+            activeSupplierId = "";
+            purchaseLines = [];
+            supplierPrices = [];
+            document.getElementById("purchase-supplier-name").textContent =
+              "ยังไม่ได้เลือกซัพพลายเออร์";
+            document.getElementById("purchase-supplier-info").textContent =
+              "เลือกสินค้าก่อน แล้วเปรียบเทียบราคาแต่ละเจ้า";
+            document.querySelector(".supplier-order-avatar").textContent = "?";
+            renderPurchaseLines();
+            await Promise.all([
+              loadOrders(),
+              loadSuppliers(),
+              loadSupplierHistory(),
+            ]);
           }
+        });
+      document
+        .getElementById("supplier-form")
+        .addEventListener("submit", async (event) => {
+          event.preventDefault();
+          const response = await fetch("/api/suppliers", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              supplier_name: document.getElementById("supplier-name-input").value,
+              contact_name: document.getElementById("supplier-contact-input").value,
+              phone: document.getElementById("supplier-phone-input").value,
+              email: document.getElementById("supplier-email-input").value,
+              address: document.getElementById("supplier-address-input").value,
+            }),
+          });
+          const result = await response.json();
+          setInlineBanner(
+            result.message || "เพิ่มซัพพลายเออร์ไม่สำเร็จ",
+            response.ok ? "success" : "error",
+          );
+          if (response.ok) {
+            event.target.reset();
+            await loadSuppliers();
+          }
+        });
+      document
+        .getElementById("supplier-price-form")
+        .addEventListener("submit", async (event) => {
+          event.preventDefault();
+          const supplierId = document.getElementById("price-supplier").value;
+          const productId = document.getElementById("price-product").value;
+          const response = await fetch(
+            `/api/suppliers/${encodeURIComponent(supplierId)}/products/${encodeURIComponent(productId)}`,
+            {
+              method: "PUT",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                supplier_sku: document.getElementById("supplier-sku").value,
+                unit_cost: document.getElementById("supplier-unit-cost").value,
+                min_order_quantity: document.getElementById("supplier-minimum").value,
+                lead_time_days: document.getElementById("supplier-lead-time").value,
+              }),
+            },
+          );
+          const result = await response.json();
+          setInlineBanner(
+            result.message || "บันทึกราคาไม่สำเร็จ",
+            response.ok ? "success" : "error",
+          );
+          if (response.ok) {
+            await loadSupplierProducts();
+            await loadSuppliers();
+          }
+        });
+      document
+        .getElementById("price-supplier")
+        .addEventListener("change", loadSupplierProducts);
+      document
+        .getElementById("price-product")
+        .addEventListener("change", () => {
+          const offer = supplierPrices.find(
+            (item) =>
+              Number(item.product_id) ===
+              Number(document.getElementById("price-product").value),
+          );
+          document.getElementById("supplier-sku").value =
+            offer?.supplier_sku || "";
+          document.getElementById("supplier-unit-cost").value =
+            offer?.unit_cost ?? "";
+          document.getElementById("supplier-minimum").value =
+            offer?.min_order_quantity || 1;
+          document.getElementById("supplier-lead-time").value =
+            offer?.lead_time_days ?? "";
         });
       document
         .getElementById("catalog-form")
@@ -651,6 +1176,10 @@
       async function loadOrders() {
         const response = await fetch("/api/purchase-orders");
         const orders = await response.json();
+        if (!response.ok) {
+          setInlineBanner(orders.message || "โหลดคำสั่งซื้อไม่สำเร็จ", "error");
+          return;
+        }
         const badge = document.getElementById("pending-receiving-badge");
         if (badge) {
           badge.textContent = orders.length;
@@ -660,8 +1189,13 @@
         tbody.innerHTML = orders.length
           ? orders
               .map(
-                (o) =>
-                  `<tr><td>#${o.po_id}</td><td><small>${new Date(o.order_date).toLocaleString("th-TH", { dateStyle: "short", timeStyle: "short" })}</small></td><td><strong>${o.supplier_name || "ไม่ระบุ"}</strong><small class="d-block text-muted">${o.supplier_contact || ""}</small></td><td><strong>${o.product_name}</strong><small class="d-block text-muted">${o.sku}</small></td><td>${o.quantity} ชิ้น</td><td>${formatMoney(o.unit_cost)}</td><td>${formatMoney(Number(o.shipping_cost || 0))}</td><td><strong>${formatMoney(Number(o.quantity) * Number(o.unit_cost) + Number(o.shipping_cost || 0))}</strong></td><td>${o.document_no || "-"}</td><td><a class="btn btn-sm btn-outline-success" href="/receiving.html">ตรวจรับ</a></td></tr>`,
+                (o) => {
+                  const lineTotal =
+                    Number(o.quantity) * Number(o.unit_cost);
+                  const shippingShare =
+                    Number(o.quantity) * Number(o.shipping_per_unit || 0);
+                  return `<tr><td>#${o.po_id}</td><td><small>${new Date(o.order_date).toLocaleString("th-TH", { dateStyle: "short", timeStyle: "short" })}</small></td><td><strong>${escapeHtml(o.supplier_name || "ไม่ระบุ")}</strong><small class="d-block text-muted">${escapeHtml(o.supplier_contact || "")}</small></td><td><strong>${escapeHtml(o.product_name)}</strong><small class="d-block text-muted">${escapeHtml(o.sku)}</small></td><td>${o.quantity} ชิ้น</td><td>${formatMoney(o.unit_cost)}</td><td>${formatMoney(shippingShare)}</td><td><strong>${formatMoney(lineTotal + shippingShare)}</strong></td><td>${escapeHtml(o.document_no || "-")}</td><td><a class="btn btn-sm btn-outline-success" href="/receiving.html?po_id=${encodeURIComponent(o.po_id)}">ตรวจรับ</a></td></tr>`;
+                },
               )
               .join("")
           : '<tr class="inventory-empty-state"><td colspan="10"><strong>ไม่มีรายการรอรับเข้า</strong><small>คำสั่งซื้อที่สร้างใหม่จะแสดงที่นี่จนกว่าจะตรวจรับ</small></td></tr>';
@@ -677,28 +1211,85 @@
           return;
         }
         count.textContent = `${suppliers.length} เจ้า`;
-        document.getElementById("supplier-options").innerHTML = suppliers
+        const priceSupplier = document.getElementById("price-supplier");
+        const oldPriceSupplier = priceSupplier.value;
+        const supplierOptions = suppliers
           .map(
             (supplier) =>
-              `<option value="${supplier.supplier_name}">${supplier.supplier_contact || ""}</option>`,
+              `<option value="${supplier.supplier_id}">${escapeHtml(supplier.supplier_name)}</option>`,
           )
           .join("");
+        priceSupplier.innerHTML =
+          '<option value="">เลือกซัพพลายเออร์</option>' + supplierOptions;
+        priceSupplier.value = suppliers.some(
+          (supplier) => String(supplier.supplier_id) === oldPriceSupplier,
+        )
+          ? oldPriceSupplier
+          : "";
         tbody.innerHTML = suppliers.length
           ? suppliers
               .map(
                 (supplier) => `
                   <tr>
-                    <td><button class="btn btn-link supplier-select-button p-0" type="button" data-supplier="${encodeURIComponent(supplier.supplier_name)}">${supplier.supplier_name}</button></td>
-                    <td>${supplier.supplier_contact || "-"}</td>
+                    <td><button class="btn btn-link supplier-select-button p-0" type="button" data-supplier-id="${supplier.supplier_id}">${escapeHtml(supplier.supplier_name)}</button></td>
+                    <td>${escapeHtml(supplier.contact_name || "-")}</td>
                     <td>${supplier.product_count} รายการ</td>
                     <td>${supplier.order_count} ครั้ง</td>
-                    <td><strong class="text-primary">${formatMoney(supplier.latest_unit_cost)}</strong></td>
-                    <td><small>${new Date(supplier.last_order_date).toLocaleDateString("th-TH")}</small></td>
+                    <td>${escapeHtml(supplier.phone || "-")}</td>
+                    <td><small>${supplier.last_order_date ? new Date(supplier.last_order_date).toLocaleDateString("th-TH") : "-"}</small></td>
                   </tr>
                 `,
               )
               .join("")
-          : '<tr class="inventory-empty-state"><td colspan="6"><strong>ยังไม่มีประวัติ Supplier</strong><small>ข้อมูลจะแสดงหลังจากสร้างคำสั่งซื้อ</small></td></tr>';
+          : '<tr class="inventory-empty-state"><td colspan="6"><strong>ยังไม่มีซัพพลายเออร์</strong><small>เพิ่มคู่ค้าจากแบบฟอร์มด้านบนเพื่อเริ่มใช้งาน</small></td></tr>';
+        if (priceSupplier.value) await loadSupplierProducts();
+      }
+      async function loadSupplierProducts() {
+        const supplierId = document.getElementById("price-supplier").value;
+        const list = document.getElementById("supplier-offer-list");
+        if (!supplierId) {
+          supplierPrices = [];
+          list.innerHTML =
+            '<p class="text-muted small mb-0">เลือกซัพพลายเออร์เพื่อดูสินค้าที่มีราคาอ้างอิง</p>';
+          if (!purchaseLines.length) renderPurchaseLines();
+          return;
+        }
+        const response = await fetch(
+          `/api/suppliers/${encodeURIComponent(supplierId)}/products`,
+          { cache: "no-store" },
+        );
+        const rows = await response.json();
+        if (!response.ok) {
+          list.innerHTML = `<p class="text-danger small mb-0">${escapeHtml(rows.message || "โหลดราคาไม่สำเร็จ")}</p>`;
+          return;
+        }
+        if (supplierId === activeSupplierId) {
+          supplierPrices = rows;
+          document.getElementById("purchase-supplier-info").textContent =
+            `${suppliers.find((supplier) => String(supplier.supplier_id) === supplierId)?.supplier_name || "ซัพพลายเออร์"} · ราคาที่มีจะเติมให้อัตโนมัติและปรับได้ตามใบเสนอราคาจริง`;
+          renderPurchaseLines();
+        }
+        const offers = rows.filter((row) => row.unit_cost !== null);
+        list.innerHTML = offers.length
+          ? `<div class="small text-muted mb-2">${offers.length} สินค้าที่มีราคาบันทึก</div><div class="supplier-offer-chips">${offers
+              .map(
+                (offer) => `<button type="button" class="supplier-offer-chip" data-product-id="${offer.product_id}">
+                  <strong>${escapeHtml(offer.product_name)}</strong><span>${formatMoney(offer.unit_cost)} / หน่วย</span>
+                </button>`,
+              )
+              .join("")}</div>`
+          : '<p class="text-muted small mb-0">ยังไม่มีราคาประจำ กำหนดราคาของสินค้าแต่ละรายการได้จากฟอร์มนี้</p>';
+        list.querySelectorAll(".supplier-offer-chip").forEach((button) => {
+          button.addEventListener("click", () => {
+            const offer = rows.find(
+              (row) => Number(row.product_id) === Number(button.dataset.productId),
+            );
+            document.getElementById("price-product").value = offer.product_id;
+            document.getElementById("price-product").dispatchEvent(
+              new Event("change"),
+            );
+          });
+        });
       }
       async function loadSupplierHistory() {
         const response = await fetch("/api/purchase-orders?status=all", {
@@ -706,31 +1297,82 @@
         });
         purchaseHistory = response.ok ? await response.json() : [];
       }
-      function showSupplierHistory(supplierName) {
+      function showSupplierHistory(supplierId, supplierName) {
         const history = purchaseHistory.filter(
-          (order) => order.supplier_name === supplierName,
+          (order) =>
+            Number(order.supplier_id) === Number(supplierId) ||
+            order.supplier_name === supplierName,
         );
+        const orderGroups = new Map();
+        for (const line of history) {
+          const orderId = String(line.po_id);
+          if (!orderGroups.has(orderId)) orderGroups.set(orderId, []);
+          orderGroups.get(orderId).push(line);
+        }
+        const orders = [...orderGroups.values()];
         document.getElementById("supplier-history-panel").hidden = false;
         document.getElementById("supplier-history-title").textContent =
           `ประวัติการสั่งซื้อ: ${supplierName}`;
         document.getElementById("supplier-history-list").innerHTML =
-          history.length
-            ? history
-                .map(
-                  (order) => `
+          orders.length
+            ? orders
+                .map((lines) => {
+                  const order = lines[0];
+                  const totals = lines.reduce(
+                    (sum, line) => {
+                      const quantity = Number(line.quantity || 0);
+                      const unitCost = Number(line.unit_cost || 0);
+                      const shipping =
+                        quantity * Number(line.shipping_per_unit || 0);
+                      sum.quantity += quantity;
+                      sum.goods += quantity * unitCost;
+                      sum.shipping += shipping;
+                      sum.total += quantity * unitCost + shipping;
+                      return sum;
+                    },
+                    { quantity: 0, goods: 0, shipping: 0, total: 0 },
+                  );
+                  const itemDetails = lines
+                    .map(
+                      (line) => `
+                        <div class="supplier-history-item">
+                          <span>
+                            <strong>${escapeHtml(line.product_name)}</strong>
+                            <small>${escapeHtml(line.sku || "")} · ${Number(line.quantity)} ชิ้น</small>
+                          </span>
+                          <span class="supplier-history-item-cost">${formatMoney(line.unit_cost)} / ชิ้น</span>
+                        </div>
+                      `,
+                    )
+                    .join("");
+                  const statusLabel =
+                    order.status === "received"
+                      ? "รับเข้าแล้ว"
+                      : order.status === "partially_received"
+                        ? "รับบางส่วน"
+                        : order.status === "cancelled"
+                          ? "ยกเลิก"
+                          : "รอตรวจรับ";
+                  const statusTone =
+                    order.status === "received"
+                      ? "text-bg-success"
+                      : order.status === "cancelled"
+                        ? "text-bg-secondary"
+                        : "text-bg-warning";
+                  return `
                   <tr>
                     <td><small>${new Date(order.order_date).toLocaleDateString("th-TH")}</small></td>
-                    <td><strong>${order.product_name}</strong><small class="d-block text-muted">${order.sku}</small></td>
-                    <td>${order.quantity} ชิ้น</td>
-                    <td><strong class="text-primary">${formatMoney(order.unit_cost)}</strong></td>
-                    <td>${formatMoney(Number(order.shipping_cost || 0))}</td>
-                    <td><strong>${formatMoney(Number(order.quantity) * Number(order.unit_cost) + Number(order.shipping_cost || 0))}</strong></td>
-                    <td>${order.document_no || "-"}</td>
+                    <td><div class="supplier-history-items">${itemDetails}</div></td>
+                    <td><strong>${totals.quantity} ชิ้น</strong><small class="d-block text-muted">${lines.length} รายการสินค้า</small></td>
+                    <td><small class="text-muted">${lines.length > 1 ? "แสดงแยกตามสินค้า" : formatMoney(lines[0].unit_cost)}</small></td>
+                    <td>${formatMoney(totals.shipping)}</td>
+                    <td><strong>${formatMoney(totals.total)}</strong><small class="d-block text-muted">ค่าสินค้า ${formatMoney(totals.goods)}</small></td>
+                    <td>${escapeHtml(order.document_no || "-")}</td>
                     <td><a class="btn btn-sm btn-outline-primary" href="/receiving.html?po_id=${encodeURIComponent(order.po_id)}">ดูคำสั่งซื้อ #${order.po_id}</a></td>
-                    <td><span class="badge ${order.status === "received" ? "text-bg-success" : "text-bg-warning"}">${order.status === "received" ? "รับเข้าแล้ว" : "รอตรวจรับ"}</span></td>
+                    <td><span class="badge ${statusTone}">${statusLabel}</span></td>
                   </tr>
-                `,
-                )
+                `;
+                })
                 .join("")
             : '<tr class="inventory-empty-state"><td colspan="9"><strong>ไม่พบประวัติการสั่งซื้อ</strong><small>ยังไม่มีคำสั่งซื้อของ Supplier รายนี้</small></td></tr>';
         document.querySelector(".supplier-history-scroll").scrollTop = 0;
@@ -738,29 +1380,17 @@
       function closeSupplierHistory() {
         document.getElementById("supplier-history-panel").hidden = true;
       }
-      function fillSupplierContact() {
-        const name = document.getElementById("supplier_name").value.trim();
-        const supplier = suppliers.find(
-          (item) => item.supplier_name.toLowerCase() === name.toLowerCase(),
-        );
-        if (supplier) {
-          document.getElementById("supplier_contact").value =
-            supplier.supplier_contact || "";
-        }
-      }
-      document
-        .getElementById("supplier_name")
-        .addEventListener("change", fillSupplierContact);
       document
         .getElementById("supplier-list")
         .addEventListener("click", (event) => {
           const button = event.target.closest(".supplier-select-button");
           if (button) {
-            document.getElementById("supplier_name").value = decodeURIComponent(
-              button.dataset.supplier,
+            const supplier = suppliers.find(
+              (item) =>
+                Number(item.supplier_id) === Number(button.dataset.supplierId),
             );
-            fillSupplierContact();
-            showSupplierHistory(decodeURIComponent(button.dataset.supplier));
+            if (!supplier) return;
+            showSupplierHistory(supplier.supplier_id, supplier.supplier_name);
           }
         });
       document.addEventListener("keydown", (event) => {

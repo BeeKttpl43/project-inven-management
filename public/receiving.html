@@ -63,13 +63,13 @@
 
       <section class="pos-summary mb-4">
         <div>
-          <span>รอตรวจรับ</span><strong id="pending-count">0 รายการ</strong>
+          <span>ใบสั่งซื้อรอตรวจรับ</span><strong id="pending-count">0 ใบ</strong>
         </div>
         <div>
           <span>มูลค่ารอตรวจรับ</span><strong id="pending-value">0.00 ฿</strong>
         </div>
         <div>
-          <span>รับเข้าแล้ว</span><strong id="received-count">0 รายการ</strong>
+          <span>รับเข้าแล้ว</span><strong id="received-count">0 ใบ</strong>
         </div>
       </section>
 
@@ -80,7 +80,7 @@
           <div>
             <h5 class="mb-1">รายการรอตรวจรับ</h5>
             <small class="text-muted"
-              >การรับสินค้าแต่ละครั้งจะเพิ่มสต็อกและบันทึกประวัติการเคลื่อนไหว</small
+              >หนึ่งแถวต่อหนึ่งใบสั่งซื้อ ตรวจรับสินค้าทั้งใบหรือระบุจำนวนแยกรายสินค้าได้</small
             >
           </div>
           <button class="btn btn-sm btn-light border" onclick="loadReceiving()">
@@ -169,7 +169,6 @@
           <div>
             <span>ซัพพลายเออร์</span><strong id="modal-supplier">-</strong>
           </div>
-          <div><span>สินค้า</span><strong id="modal-product">-</strong></div>
           <div>
             <span>สถานะปัจจุบัน</span><strong id="modal-status-text">-</strong>
           </div>
@@ -187,32 +186,22 @@
           </div>
         </div>
 
+        <div class="table-responsive receive-lines-scroll mb-3">
+          <table class="table align-middle mb-0">
+            <thead class="table-light">
+              <tr>
+                <th>สินค้า</th>
+                <th class="text-end">สั่ง / รับแล้ว</th>
+                <th class="text-end">ค้างรับ</th>
+                <th style="min-width: 150px">รับรอบนี้</th>
+              </tr>
+            </thead>
+            <tbody id="modal-order-lines"></tbody>
+          </table>
+        </div>
         <div class="p-3 bg-light rounded border mb-3">
-          <label
-            for="receive-quantity-input"
-            class="form-label fw-bold small text-uppercase text-secondary mb-1"
-          >
-            จำนวนที่รับจริงในรอบนี้ (ชิ้น)
-          </label>
-          <div class="input-group mb-2">
-            <input
-              id="receive-quantity-input"
-              type="number"
-              min="1"
-              step="1"
-              class="form-control form-control-lg fw-bold"
-              oninput="updateModalValue()"
-            />
-            <span class="input-group-text">ชิ้น</span>
-          </div>
           <div class="d-flex justify-content-between align-items-center">
-            <small class="text-muted">สินค้า + ค่าขนส่งเฉลี่ย:</small>
-            <strong id="modal-cost-breakdown" class="text-muted"
-              >0.00 ฿ + 0.00 ฿</strong
-            >
-          </div>
-          <div class="d-flex justify-content-between align-items-center mt-2">
-            <small class="text-muted">ยอดสุทธิรอบนี้:</small>
+            <small class="text-muted">มูลค่ารับเข้าสุทธิรอบนี้ (ประมาณการ):</small>
             <strong id="modal-value" class="text-success fs-5">0.00 ฿</strong>
           </div>
           <div class="form-check mt-3 pt-2 border-top">
@@ -417,7 +406,7 @@
       let pendingOrders = [];
       let receivedOrders = [];
       let receivingOrderId = null;
-      let selectedOrder = null;
+      let selectedOrder = [];
 
       async function checkAuth() {
         const response = await fetch("/api/me", { cache: "no-store" });
@@ -459,6 +448,16 @@
         return formatMoney(value);
       }
 
+      function escapeHtml(value) {
+        return String(value ?? "").replace(/[&<>"']/g, (char) => ({
+          "&": "&amp;",
+          "<": "&lt;",
+          ">": "&gt;",
+          '"': "&quot;",
+          "'": "&#39;",
+        })[char]);
+      }
+
       function dateTime(value) {
         if (!value) return "-";
         const d = new Date(value);
@@ -483,21 +482,55 @@
         });
       }
 
-      function orderRow(order, received) {
-        const ordered = Number(order.quantity_ordered || order.quantity || 0);
-        const recTotal = Number(order.quantity_received || 0);
-        const remaining = Number(
-          order.quantity_remaining !== undefined
-            ? order.quantity_remaining
-            : ordered - recTotal,
-        );
-        const unitCost = Number(order.unit_cost || 0);
-        const shippingPerUnit = Number(order.shipping_per_unit || 0);
-        const landedUnitCost = unitCost + shippingPerUnit;
-        const value = remaining * landedUnitCost;
+      function groupOrdersByPurchaseOrder(rows) {
+        const groups = new Map();
+        for (const row of rows) {
+          const key = String(row.po_id);
+          if (!groups.has(key)) groups.set(key, []);
+          groups.get(key).push(row);
+        }
+        return [...groups.values()];
+      }
 
-        // For received rows: detect partial receipt (closed remaining)
-        const isPartialClosed = received && recTotal > 0 && recTotal < ordered;
+      function orderRow(orderLines, received) {
+        const order = orderLines[0];
+        const totals = orderLines.reduce(
+          (sum, line) => {
+            const ordered = Number(
+              line.quantity_ordered || line.quantity || 0,
+            );
+            const receivedQuantity = Number(line.quantity_received || 0);
+            const remaining = Number(
+              line.quantity_remaining !== undefined
+                ? line.quantity_remaining
+                : ordered - receivedQuantity,
+            );
+            const shippingPerUnit = Number(line.shipping_per_unit || 0);
+            const quantityForValue = received
+              ? receivedQuantity
+              : remaining;
+            sum.ordered += ordered;
+            sum.received += receivedQuantity;
+            sum.remaining += remaining;
+            sum.cancelled += Math.max(0, ordered - receivedQuantity);
+            sum.value +=
+              quantityForValue *
+              (Number(line.unit_cost || 0) + shippingPerUnit);
+            sum.shipping += quantityForValue * shippingPerUnit;
+            return sum;
+          },
+          {
+            ordered: 0,
+            received: 0,
+            remaining: 0,
+            cancelled: 0,
+            value: 0,
+            shipping: 0,
+          },
+        );
+        const { ordered, received: recTotal, remaining } = totals;
+        const isPartialClosed =
+          received && totals.cancelled > 0 && recTotal > 0;
 
         let statusBadge = "";
         let action = "";
@@ -532,25 +565,29 @@
         let qtyDetail;
         if (received) {
           if (isPartialClosed) {
-            qtyDetail = `<strong class="text-warning-emphasis">${recTotal} ชิ้น</strong><small class="d-block text-muted">สั่ง ${ordered} · ยกเลิกค้าง ${ordered - recTotal} ชิ้น</small>`;
+            qtyDetail = `<strong class="text-warning-emphasis">${recTotal} ชิ้น</strong><small class="d-block text-muted">สั่ง ${ordered} · ยกเลิกค้าง ${totals.cancelled} ชิ้น</small>`;
           } else {
-            qtyDetail = `${ordered} ชิ้น`;
+            qtyDetail = `${recTotal} ชิ้น`;
           }
         } else {
           qtyDetail = `<strong>${remaining} ชิ้น</strong><small class="d-block text-muted">สั่ง ${ordered} · รับแล้ว ${recTotal}</small>`;
         }
 
-        const displayValue = received ? recTotal * landedUnitCost : value;
-
         return `<tr data-po-id="${order.po_id}">
           <td><strong>#${order.po_id}</strong><div class="mt-1">${statusBadge}</div></td>
           <td><small>${dateTime(order.order_date)}</small></td>
           <td><small>${received ? dateTime(order.received_at) : "-"}</small></td>
-          <td><strong>${order.supplier_name || "ไม่ระบุ"}</strong><small class="d-block text-muted">${order.supplier_contact || ""}</small></td>
-          <td><strong>${order.product_name}</strong><small class="d-block text-muted">${order.sku}</small></td>
-          <td>${qtyDetail}</td>
-          <td>${money(displayValue)}${shippingPerUnit > 0 ? `<small class="d-block text-muted">รวมค่าขนส่งเฉลี่ย ${money((received ? recTotal : remaining) * shippingPerUnit)}</small>` : ""}</td>
-          <td>${order.document_no || "-"}</td>
+          <td><strong>${escapeHtml(order.supplier_name || "ไม่ระบุ")}</strong><small class="d-block text-muted">${escapeHtml(order.supplier_contact || "")}</small></td>
+          <td>${orderLines
+            .slice(0, 2)
+            .map(
+              (line) =>
+                `<strong class="d-block">${escapeHtml(line.product_name)}</strong><small class="d-block text-muted">${escapeHtml(line.sku || "")}</small>`,
+            )
+            .join("")}${orderLines.length > 2 ? `<small class="d-block text-muted">และอีก ${orderLines.length - 2} รายการ</small>` : ""}</td>
+          <td>${qtyDetail}<small class="d-block text-muted">${orderLines.length} รายการสินค้า</small></td>
+          <td>${money(totals.value)}${totals.shipping > 0 ? `<small class="d-block text-muted">รวมค่าขนส่งเฉลี่ย ${money(totals.shipping)}</small>` : ""}</td>
+          <td>${escapeHtml(order.document_no || "-")}</td>
           <td>${action}</td>
         </tr>`;
       }
@@ -569,11 +606,13 @@
         }
         pendingOrders = pending;
         receivedOrders = received;
-        document.getElementById("pending-list").innerHTML = pending.length
-          ? pending.map((order) => orderRow(order, false)).join("")
+        const pendingGroups = groupOrdersByPurchaseOrder(pending);
+        const receivedGroups = groupOrdersByPurchaseOrder(received);
+        document.getElementById("pending-list").innerHTML = pendingGroups.length
+          ? pendingGroups.map((lines) => orderRow(lines, false)).join("")
           : '<tr class="inventory-empty-state"><td colspan="9"><strong>ไม่มีคำสั่งซื้อที่รอตรวจรับ</strong><small>เมื่อมีคำสั่งซื้อใหม่ รายการจะปรากฏที่นี่</small></td></tr>';
-        document.getElementById("received-list").innerHTML = received.length
-          ? received.map((order) => orderRow(order, true)).join("")
+        document.getElementById("received-list").innerHTML = receivedGroups.length
+          ? receivedGroups.map((lines) => orderRow(lines, true)).join("")
           : '<tr class="inventory-empty-state"><td colspan="9"><strong>ยังไม่มีประวัติรับสินค้า</strong><small>รายการที่ยืนยันรับเข้าแล้วจะแสดงที่นี่</small></td></tr>';
         const requestedOrderId = new URLSearchParams(
           window.location.search,
@@ -589,16 +628,16 @@
           window.history.replaceState({}, "", window.location.pathname);
         }
         document.getElementById("pending-count").textContent =
-          `${pending.length} รายการ`;
+          `${pendingGroups.length} ใบ`;
         const badge = document.getElementById("pending-receiving-badge");
         if (badge) {
-          badge.textContent = pending.length;
-          badge.classList.toggle("d-none", pending.length === 0);
+          badge.textContent = pendingGroups.length;
+          badge.classList.toggle("d-none", pendingGroups.length === 0);
         }
         document.getElementById("received-count").textContent =
-          `${received.length} รายการ`;
+          `${receivedGroups.length} ใบ`;
         document.getElementById("history-status").textContent =
-          `${received.length} รายการ`;
+          `${receivedGroups.length} ใบสั่งซื้อ`;
         document.getElementById("pending-value").textContent = money(
           pending.reduce((sum, order) => {
             const rem =
@@ -615,25 +654,29 @@
       }
 
       function receiveOrder(id) {
-        const order = pendingOrders.find((item) => item.po_id === id);
-        if (!order) return;
-        selectedOrder = order;
+        const orderLines = pendingOrders.filter(
+          (item) => Number(item.po_id) === Number(id),
+        );
+        if (!orderLines.length) return;
+        selectedOrder = orderLines;
         receivingOrderId = id;
 
-        const ordered = Number(order.quantity_ordered || order.quantity || 0);
-        const recTotal = Number(order.quantity_received || 0);
-        const remaining = Number(
-          order.quantity_remaining !== undefined
-            ? order.quantity_remaining
-            : ordered - recTotal,
+        const ordered = orderLines.reduce(
+          (sum, order) => sum + Number(order.quantity_ordered || order.quantity || 0),
+          0,
         );
-
+        const recTotal = orderLines.reduce(
+          (sum, order) => sum + Number(order.quantity_received || 0),
+          0,
+        );
+        const remaining = orderLines.reduce(
+          (sum, order) => sum + Number(order.quantity_remaining || 0),
+          0,
+        );
         document.getElementById("modal-order-id").textContent =
-          `#${order.po_id}`;
+          `#${orderLines[0].po_id}`;
         document.getElementById("modal-supplier").textContent =
-          order.supplier_name || "ไม่ระบุ";
-        document.getElementById("modal-product").textContent =
-          order.product_name;
+          orderLines[0].supplier_name || "ไม่ระบุ";
         document.getElementById("modal-status-text").textContent =
           recTotal > 0 ? "รับเข้าแล้วบางส่วน" : "รอตรวจรับ";
         document.getElementById("modal-total-ordered").textContent =
@@ -642,36 +685,53 @@
           `${recTotal} ชิ้น`;
         document.getElementById("modal-remaining-qty").textContent =
           `${remaining} ชิ้น`;
-
-        const qtyInput = document.getElementById("receive-quantity-input");
-        qtyInput.value = remaining;
-        qtyInput.max = remaining;
+        document.getElementById("modal-order-lines").innerHTML = orderLines
+          .map((order) => `
+            <tr>
+              <td><strong>${escapeHtml(order.product_name)}</strong><small class="d-block text-muted">${escapeHtml(order.sku || "")}</small></td>
+              <td class="text-end">${order.quantity_ordered} / ${order.quantity_received}</td>
+              <td class="text-end fw-semibold">${order.quantity_remaining}</td>
+              <td>
+                <input class="form-control receive-line-quantity" type="number"
+                  min="0" max="${order.quantity_remaining}" step="1"
+                  value="${order.quantity_remaining}" data-item-id="${order.po_item_id}"
+                  aria-label="จำนวนรับ ${escapeHtml(order.product_name)}">
+              </td>
+            </tr>
+          `)
+          .join("");
+        document.querySelectorAll(".receive-line-quantity").forEach((input) =>
+          input.addEventListener("input", updateModalValue),
+        );
 
         document.getElementById("close-remaining-check").checked = false;
         updateModalValue();
 
         document.getElementById("receive-modal").hidden = false;
-        qtyInput.focus();
-        qtyInput.select();
+        document.querySelector(".receive-line-quantity")?.focus();
       }
 
       function updateModalValue() {
-        if (!selectedOrder) return;
-        const qtyInput = document.getElementById("receive-quantity-input");
-        const qty = Number(qtyInput.value || 0);
-        const unitCost = Number(selectedOrder.unit_cost || 0);
-        const shippingPerUnit = Number(selectedOrder.shipping_per_unit || 0);
-        document.getElementById("modal-cost-breakdown").textContent =
-          `${money(qty * unitCost)} + ${money(qty * shippingPerUnit)}`;
+        if (!selectedOrder.length) return;
+        const inputs = document.querySelectorAll(".receive-line-quantity");
+        const total = [...inputs].reduce((sum, input) => {
+          const item = selectedOrder.find(
+            (line) => Number(line.po_item_id) === Number(input.dataset.itemId),
+          );
+          const quantity = Number(input.value || 0);
+          return sum + quantity * (
+            Number(item.unit_cost || 0) + Number(item.shipping_per_unit || 0)
+          );
+        }, 0);
         document.getElementById("modal-value").textContent = money(
-          qty * (unitCost + shippingPerUnit),
+          total,
         );
       }
 
       function closeReceiveModal() {
         document.getElementById("receive-modal").hidden = true;
         receivingOrderId = null;
-        selectedOrder = null;
+        selectedOrder = [];
       }
 
       function showToast(message, type = "success") {
@@ -683,28 +743,36 @@
       }
 
       async function confirmReceive() {
-        if (!receivingOrderId || !selectedOrder) return;
-        const qtyInput = document.getElementById("receive-quantity-input");
-        const receiveQty = Number(qtyInput.value);
+        if (!receivingOrderId || !selectedOrder.length) return;
+        const receiveItems = [
+          ...document.querySelectorAll(".receive-line-quantity"),
+        ].map((input) => ({
+          po_item_id: Number(input.dataset.itemId),
+          receive_quantity: Number(input.value || 0),
+        }));
         const closeRemaining = document.getElementById(
           "close-remaining-check",
         ).checked;
-
-        const remaining = Number(
-          selectedOrder.quantity_remaining !== undefined
-            ? selectedOrder.quantity_remaining
-            : selectedOrder.quantity,
-        );
-
-        if (!Number.isInteger(receiveQty) || receiveQty <= 0) {
-          showToast("กรุณากรอกจำนวนที่รับเข้าเป็นจำนวนเต็มมากกว่า 0", "error");
+        if (
+          receiveItems.some(
+            (item) =>
+              !Number.isInteger(item.receive_quantity) ||
+              item.receive_quantity < 0,
+          ) ||
+          (!closeRemaining &&
+            receiveItems.every((item) => item.receive_quantity === 0))
+        ) {
+          showToast("กรุณาระบุจำนวนรับอย่างน้อยหนึ่งรายการให้ถูกต้อง", "error");
           return;
         }
-        if (receiveQty > remaining) {
-          showToast(
-            `จำนวนรับเข้า (${receiveQty}) เกินจำนวนค้างส่ง (${remaining})`,
-            "error",
+        const exceedsRemaining = receiveItems.some((item) => {
+          const orderLine = selectedOrder.find(
+            (line) => Number(line.po_item_id) === item.po_item_id,
           );
+          return item.receive_quantity > Number(orderLine.quantity_remaining);
+        });
+        if (exceedsRemaining) {
+          showToast("จำนวนรับเข้าเกินจำนวนค้างส่งของสินค้าอย่างน้อยหนึ่งรายการ", "error");
           return;
         }
 
@@ -719,7 +787,7 @@
               method: "POST",
               headers: { "Content-Type": "application/json" },
               body: JSON.stringify({
-                receive_quantity: receiveQty,
+                receive_items: receiveItems,
                 close_remaining: closeRemaining,
               }),
             },
@@ -777,28 +845,50 @@
       }
 
       async function openSlipModal(poId) {
-        let order = receivedOrders.find(
+        let orderLines = receivedOrders.filter(
           (o) => Number(o.po_id) === Number(poId),
         );
-        if (!order) {
+        if (!orderLines.length) {
           try {
             const res = await fetch("/api/purchase-orders?status=all", {
               cache: "no-store",
             });
             const allOrders = await res.json();
-            order = allOrders.find((o) => Number(o.po_id) === Number(poId));
+            orderLines = allOrders.filter(
+              (o) => Number(o.po_id) === Number(poId),
+            );
           } catch (e) {}
         }
-        if (!order) return showToast("ไม่พบข้อมูลใบรับสินค้า", "error");
+        if (!orderLines.length) return showToast("ไม่พบข้อมูลใบรับสินค้า", "error");
+        const order = orderLines[0];
 
-        const ordered = Number(order.quantity_ordered || order.quantity || 0);
-        const received = Number(order.quantity_received ?? ordered);
-        const cancelled = Math.max(0, ordered - received);
-        const unitCost = Number(order.unit_cost || 0);
-        const shippingPerUnit = Number(order.shipping_per_unit || 0);
-        const shippingReceived = received * shippingPerUnit;
-        const totalAmount = received * unitCost + shippingReceived;
-        const isPartial = cancelled > 0 && order.status === "received";
+        const totals = orderLines.reduce(
+          (sum, line) => {
+            const orderedQuantity = Number(
+              line.quantity_ordered || line.quantity || 0,
+            );
+            const receivedQuantity = Number(line.quantity_received || 0);
+            const cost = Number(line.unit_cost || 0);
+            const shipping = Number(line.shipping_per_unit || 0);
+            sum.ordered += orderedQuantity;
+            sum.received += receivedQuantity;
+            sum.cancelled += Math.max(0, orderedQuantity - receivedQuantity);
+            sum.goodsValue += receivedQuantity * cost;
+            sum.shippingValue += receivedQuantity * shipping;
+            return sum;
+          },
+          {
+            ordered: 0,
+            received: 0,
+            cancelled: 0,
+            goodsValue: 0,
+            shippingValue: 0,
+          },
+        );
+        const { ordered, received, cancelled } = totals;
+        const totalAmount = totals.goodsValue + totals.shippingValue;
+        const isPartial =
+          cancelled > 0 && order.status === "received";
 
         // Header fields
         document.getElementById("slip-po-id").textContent = `#${order.po_id}`;
@@ -855,39 +945,43 @@
           : 5;
 
         // Table rows
-        const cancelledCell = isPartial
-          ? `<td class="text-center fw-bold" style="color:#dc2626;background:#fef2f2">${cancelled} ชิ้น</td>`
-          : `<td style="display:none"></td>`;
-
-        document.getElementById("slip-items-body").innerHTML = `
-          <tr>
-            <td><code>${order.sku || "-"}</code></td>
-            <td><strong>${order.product_name || "ไม่ระบุสินค้า"}</strong></td>
-            <td class="text-center">${ordered} ชิ้น</td>
-            <td class="text-center fw-bold text-success">${received} ชิ้น</td>
-            ${cancelledCell}
-            <td class="text-end">${money(unitCost)}</td>
-            <td class="text-end fw-bold">${money(received * unitCost)}</td>
-          </tr>
-          ${
-            isPartial
-              ? `
-          <tr style="background:#fef2f2">
-            <td colspan="${isPartial ? 7 : 6}" class="small py-2" style="color:#991b1b">
-              ยกเลิกค้างรับ ${cancelled} ชิ้น · มูลค่าที่ไม่ได้รับเข้าสต็อก (รวมค่าขนส่งเฉลี่ย): ${money(cancelled * (unitCost + shippingPerUnit))}
-              <span class="ms-2 badge" style="background:#dc2626">ปิดยอดค้างรับแล้ว</span>
-            </td>
-          </tr>`
-              : ""
-          }
-        `;
+        document.getElementById("slip-items-body").innerHTML = orderLines
+          .map((line) => {
+            const lineOrdered = Number(
+              line.quantity_ordered || line.quantity || 0,
+            );
+            const lineReceived = Number(line.quantity_received || 0);
+            const lineCancelled = Math.max(0, lineOrdered - lineReceived);
+            const lineUnitCost = Number(line.unit_cost || 0);
+            const lineShipping = Number(line.shipping_per_unit || 0);
+            const cancelledCell = isPartial
+              ? `<td class="text-center fw-bold" style="color:#dc2626;background:#fef2f2">${lineCancelled} ชิ้น</td>`
+              : `<td style="display:none"></td>`;
+            return `
+              <tr>
+                <td><code>${escapeHtml(line.sku || "-")}</code></td>
+                <td><strong>${escapeHtml(line.product_name || "ไม่ระบุสินค้า")}</strong></td>
+                <td class="text-center">${lineOrdered} ชิ้น</td>
+                <td class="text-center fw-bold text-success">${lineReceived} ชิ้น</td>
+                ${cancelledCell}
+                <td class="text-end">${money(lineUnitCost)}</td>
+                <td class="text-end fw-bold">${money(lineReceived * lineUnitCost)}</td>
+              </tr>
+              ${
+                isPartial && lineCancelled > 0
+                  ? `<tr style="background:#fef2f2"><td colspan="${isPartial ? 7 : 6}" class="small py-2" style="color:#991b1b">${escapeHtml(line.product_name || "สินค้า")}: ยกเลิกค้างรับ ${lineCancelled} ชิ้น · มูลค่าที่ยกเลิก (รวมขนส่งเฉลี่ย): ${money(lineCancelled * (lineUnitCost + lineShipping))}<span class="ms-2 badge" style="background:#dc2626">ปิดยอดค้างรับแล้ว</span></td></tr>`
+                  : ""
+              }
+            `;
+          })
+          .join("");
 
         document.getElementById("slip-total-amount").textContent =
           money(totalAmount);
         document.getElementById("slip-total-breakdown").textContent =
-          `สินค้า ${money(received * unitCost)} + ขนส่ง ${money(shippingReceived)}`;
+          `สินค้า ${money(totals.goodsValue)} + ขนส่ง ${money(totals.shippingValue)}`;
         document.getElementById("slip-shipping-amount").textContent =
-          money(shippingReceived);
+          money(totals.shippingValue);
 
         // Notes
         const notesContainer = document.getElementById("slip-notes-container");

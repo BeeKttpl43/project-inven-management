@@ -25,6 +25,8 @@
     "stock.restocked": "เติมสต็อก",
     "stock.counted": "ตรวจนับสต็อก",
     "stock.reconciled": "ปรับยอดสต็อก",
+    "supplier.created": "เพิ่มซัพพลายเออร์",
+    "supplier.product_price_updated": "ปรับปรุงราคาสินค้าซัพพลายเออร์",
     "purchase.created": "สร้างคำสั่งซื้อ",
     "purchase.received": "รับสินค้าเข้าคลัง",
     "purchase.partially_received": "รับสินค้าเข้าคลังบางส่วน",
@@ -45,6 +47,7 @@
     purchase_order: "คำสั่งซื้อ",
     sale: "บิลขาย",
     sale_return_request: "คำขอคืนสินค้า",
+    supplier: "ซัพพลายเออร์",
     user: "ผู้ใช้",
     role: "Role",
     shop_settings: "ตั้งค่าร้านค้า",
@@ -151,12 +154,50 @@
       case "stock.reconciled":
         return `${value("productName") || "สินค้า"} · ${value("previousStock")} → ${value("correctedStock")} ชิ้น`;
       case "purchase.created":
-        return `${value("productName") || "สินค้า"} ${value("quantity") || 0} ชิ้น · ${value("supplierName") || "ซัพพลายเออร์"}`;
+        {
+          const items = Array.isArray(details.items) ? details.items : [];
+          if (items.length) {
+            const totalQuantity = items.reduce(
+              (sum, item) => sum + (Number(item.quantity) || 0),
+              0,
+            );
+            const itemTotal = items.reduce(
+              (sum, item) =>
+                sum + (Number(item.quantity) || 0) * (Number(item.unitCost) || 0),
+              0,
+            );
+            const shippingCost = Number(value("shippingCost")) || 0;
+            const itemSummary = items
+              .map(
+                (item) =>
+                  `${item.productName || "สินค้า"} ${Number(item.quantity) || 0} ชิ้น × ${formatMoney(item.unitCost)}`,
+              )
+              .join(" · ");
+            return `${value("supplierName") || "ซัพพลายเออร์"} · ${items.length} รายการสินค้า (${totalQuantity} ชิ้น) · ${itemSummary} · ค่าสินค้า ${formatMoney(itemTotal)} · ขนส่ง ${formatMoney(shippingCost)} · รวม ${formatMoney(itemTotal + shippingCost)}`;
+          }
+          return `${value("productName") || "สินค้า"} ${value("quantity") || 0} ชิ้น · ${value("supplierName") || "ซัพพลายเออร์"}`;
+        }
       case "purchase.received":
-      case "purchase.partially_received":
-        return `${value("supplierName") || "ซัพพลายเออร์"} · เอกสาร ${value("documentNo") || "-"} · รับ ${value("receivedThisSession", "itemCount") || 0} ชิ้น`;
+      case "purchase.partially_received": {
+        const items = Array.isArray(details.receivedItems)
+          ? details.receivedItems
+          : [];
+        const itemSummary = items
+          .map(
+            (item) =>
+              `${item.productName || "สินค้า"} ${Number(item.quantity) || 0} ชิ้น × ${formatMoney(item.unitCost)}`,
+          )
+          .join(" · ");
+        return `${value("supplierName") || "ซัพพลายเออร์"} · เอกสาร ${value("documentNo") || "-"} · รับ ${value("receivedThisSession", "itemCount") || 0} ชิ้น${itemSummary ? ` · ${itemSummary}` : ""}`;
+      }
       case "purchase.cancelled_remaining":
         return `ปิดยอดค้างส่ง · ${value("supplierName") || "ซัพพลายเออร์"}`;
+      case "supplier.created":
+        return `${value("supplierName") || "ซัพพลายเออร์ใหม่"} · เพิ่มข้อมูลคู่ค้า`;
+      case "supplier.product_price_updated": {
+        const leadTimeDays = value("leadTimeDays");
+        return `${value("supplierName") || "ซัพพลายเออร์"} · ${value("productName") || "สินค้า"} · ต้นทุน ${formatMoney(value("unitCost"))} / ชิ้น · ขั้นต่ำ ${value("minOrderQuantity") || 1} ชิ้น${leadTimeDays === "" ? "" : ` · จัดส่ง ${leadTimeDays} วัน`}`;
+      }
       case "user.created":
       case "user.updated":
       case "user.deleted":

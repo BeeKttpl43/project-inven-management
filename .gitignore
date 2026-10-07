@@ -1,4 +1,4 @@
-# Environment variables - ห้าม commit เด็ดขาด
+# Environment variables 
 .env
 
 # Dependencies
@@ -8,7 +8,7 @@ node_modules/
 test-results/
 playwright-report/
 
-# Database backups - ไฟล์ขนาดใหญ่ ไม่ควรอยู่ใน Git
+# Database backups 
 backups/
 
 # macOS

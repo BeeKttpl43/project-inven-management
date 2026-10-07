@@ -476,6 +476,102 @@ test("audit log explains user deactivation and reactivation details", async ({
   expect(csv).toContain("เปิดใช้งานอีกครั้ง");
 });
 
+test("audit log formats supplier price and multi-item purchase activity in Thai", async ({
+  page,
+}) => {
+  const auditLogs = [
+    {
+      log_id: 302,
+      action: "supplier.product_price_updated",
+      entity_type: "supplier",
+      entity_id: 5,
+      details: {
+        supplierName: "บริษัททดสอบ",
+        productName: "ปากกาทดสอบ",
+        unitCost: 12.5,
+        minOrderQuantity: 10,
+        leadTimeDays: null,
+      },
+      created_at: "2026-10-07T13:00:00.000Z",
+      username: "admin",
+    },
+    {
+      log_id: 301,
+      action: "purchase.created",
+      entity_type: "purchase_order",
+      entity_id: 20,
+      details: {
+        supplierName: "บริษัททดสอบ",
+        documentNo: "QT-20",
+        items: [
+          { productName: "ปากกาทดสอบ", quantity: 100, unitCost: 9 },
+          { productName: "สมุดทดสอบ", quantity: 100, unitCost: 7.5 },
+          { productName: "ยางลบทดสอบ", quantity: 100, unitCost: 3 },
+        ],
+        shippingCost: 25,
+      },
+      created_at: "2026-10-07T12:00:00.000Z",
+      username: "admin",
+    },
+    {
+      log_id: 300,
+      action: "purchase.received",
+      entity_type: "purchase_order",
+      entity_id: 20,
+      details: {
+        supplierName: "บริษัททดสอบ",
+        documentNo: "QT-20",
+        receivedThisSession: 150,
+        receivedItems: [
+          { productName: "ปากกาทดสอบ", quantity: 100, unitCost: 9.25 },
+          { productName: "สมุดทดสอบ", quantity: 50, unitCost: 7.75 },
+        ],
+        finalStatus: "received",
+      },
+      created_at: "2026-10-07T11:00:00.000Z",
+      username: "admin",
+    },
+  ];
+  await mockApi(
+    page,
+    permissions({ can_manage_users: true }),
+    async ({ path }) => {
+      if (path === "/api/users") return { body: [] };
+      if (path === "/api/audit-logs") return { body: auditLogs };
+      return undefined;
+    },
+  );
+
+  await page.goto("/audit-log.html");
+  const actions = page.locator(".audit-action-pill");
+  const details = page.locator(".audit-detail-cell");
+  await expect(actions.nth(0)).toHaveText("ปรับปรุงราคาสินค้าซัพพลายเออร์");
+  await expect(details.nth(0)).toHaveText(
+    "บริษัททดสอบ · ปากกาทดสอบ · ต้นทุน 12.50 ฿ / ชิ้น · ขั้นต่ำ 10 ชิ้น",
+  );
+  await expect(actions.nth(1)).toHaveText("สร้างคำสั่งซื้อ");
+  await expect(details.nth(1)).toContainText(
+    "บริษัททดสอบ · 3 รายการสินค้า (300 ชิ้น)",
+  );
+  await expect(details.nth(1)).toContainText(
+    "ปากกาทดสอบ 100 ชิ้น × 9.00 ฿",
+  );
+  await expect(details.nth(1)).toContainText(
+    "ยางลบทดสอบ 100 ชิ้น × 3.00 ฿",
+  );
+  await expect(details.nth(1)).toContainText("ค่าสินค้า 1,950.00 ฿");
+  await expect(details.nth(1)).toContainText("ขนส่ง 25.00 ฿");
+  await expect(details.nth(1)).toContainText("รวม 1,975.00 ฿");
+  await expect(actions.nth(2)).toHaveText("รับสินค้าเข้าคลัง");
+  await expect(details.nth(2)).toContainText("รับ 150 ชิ้น");
+  await expect(details.nth(2)).toContainText(
+    "ปากกาทดสอบ 100 ชิ้น × 9.25 ฿",
+  );
+  await expect(page.locator(".audit-entity-cell").nth(0)).toHaveText(
+    "ซัพพลายเออร์ #5",
+  );
+});
+
 test("user management shows six accounts per page and filters by role", async ({
   page,
 }) => {
@@ -1649,4 +1745,397 @@ test("inventory user submits a product deletion request with a reason", async ({
       item.method === "POST",
   );
   expect(request.body).toEqual({ reason: "สินค้าชำรุด" });
+});
+
+test("purchase order combines products and applies supplier-specific costs", async ({
+  page,
+}) => {
+  const products = [
+    {
+      product_id: 21,
+      sku: "PEN-21",
+      product_name: "ปากกาทดสอบ",
+      cost_price: 14,
+      current_stock: 3,
+      reorder_point: 5,
+    },
+    {
+      product_id: 22,
+      sku: "PAD-22",
+      product_name: "สมุดทดสอบ",
+      cost_price: 9,
+      current_stock: 2,
+      reorder_point: 5,
+    },
+  ];
+  let submittedOrder;
+  const requests = await mockApi(
+    page,
+    permissions({ can_manage_purchasing: true }),
+    async ({ path, method, body }) => {
+      if (path === "/api/products") return { body: products };
+      if (path === "/api/suppliers" && method === "GET") {
+        return {
+          body: [
+            {
+              supplier_id: 5,
+              supplier_name: "บริษัททดสอบ",
+              contact_name: "คุณทดสอบ",
+              phone: "020000000",
+              order_count: 0,
+              product_count: 2,
+            },
+            {
+              supplier_id: 6,
+              supplier_name: "ร้านราคาสูง",
+              contact_name: "คุณร้าน",
+              phone: "021111111",
+              order_count: 0,
+              product_count: 2,
+            },
+          ],
+        };
+      }
+      if (path === "/api/products/21/supplier-offers") {
+        return {
+          body: [
+            {
+              supplier_id: 5,
+              supplier_name: "บริษัททดสอบ",
+              contact_name: "คุณทดสอบ",
+              unit_cost: "12.50",
+              min_order_quantity: 2,
+              lead_time_days: 3,
+              price_source: "catalog",
+            },
+            {
+              supplier_id: 6,
+              supplier_name: "ร้านราคาสูง",
+              unit_cost: "13.50",
+              min_order_quantity: 1,
+              lead_time_days: 5,
+              price_source: "history",
+            },
+          ],
+        };
+      }
+      if (path === "/api/products/22/supplier-offers") {
+        return {
+          body: [
+            {
+              supplier_id: 5,
+              supplier_name: "บริษัททดสอบ",
+              contact_name: "คุณทดสอบ",
+              unit_cost: "8.00",
+              min_order_quantity: 1,
+              lead_time_days: 3,
+              price_source: "catalog",
+            },
+            {
+              supplier_id: 6,
+              supplier_name: "ร้านราคาสูง",
+              contact_name: "คุณร้าน",
+              unit_cost: "9.00",
+              min_order_quantity: 1,
+              lead_time_days: 5,
+              price_source: "history",
+            },
+          ],
+        };
+      }
+      if (path === "/api/suppliers/5/products") {
+        return {
+          body: products.map((product, index) => ({
+            ...product,
+            supplier_sku: `V-${product.sku}`,
+            unit_cost: index === 0 ? "12.50" : "8.00",
+            min_order_quantity: index === 0 ? 2 : 1,
+            lead_time_days: 3,
+          })),
+        };
+      }
+      if (path === "/api/purchase-orders" && method === "POST") {
+        submittedOrder = body;
+        return {
+          status: 201,
+          body: {
+            message: "สร้างใบสั่งซื้อสำเร็จ",
+            order: { po_id: 51 },
+          },
+        };
+      }
+      return undefined;
+    },
+  );
+
+  await page.goto("/purchasing.html");
+  await page.locator("#purchase-product-picker").selectOption("21");
+  await expect(page.locator("#supplier-offer-modal")).toBeVisible();
+  await expect(page.locator(".supplier-offer-option")).toHaveCount(2);
+  await expect(page.locator(".supplier-offer-option").first()).toContainText(
+    "12.50 ฿",
+  );
+  await expect(page.locator(".supplier-cheapest-badge")).toContainText(
+    "ราคาต่ำสุด",
+  );
+  await page
+    .locator(".supplier-offer-option")
+    .filter({ hasText: "บริษัททดสอบ" })
+    .click();
+  await expect(page.locator("#supplier-offer-modal")).toBeHidden();
+  await expect(page.locator("#purchase-supplier-info")).toContainText(
+    "บริษัททดสอบ",
+  );
+  await page.locator("#purchase-product-picker").selectOption("22");
+  await expect(page.locator("#supplier-offer-modal")).toBeVisible();
+  await expect(
+    page
+      .locator(".supplier-offer-option")
+      .filter({ hasText: "ร้านราคาสูง" }),
+  ).toBeDisabled();
+  await page
+    .locator(".supplier-offer-option")
+    .filter({ hasText: "บริษัททดสอบ" })
+    .click();
+
+  const lines = page.locator(".purchase-line-row");
+  await expect(lines).toHaveCount(2);
+  await expect(lines.nth(0).locator(".purchase-line-cost")).toHaveValue("12.5");
+  await expect(lines.nth(0).locator(".purchase-line-quantity")).toHaveValue("2");
+  await expect(lines.nth(1).locator(".purchase-line-cost")).toHaveValue("8");
+  await lines.nth(0).locator(".purchase-line-quantity").fill("3");
+  await lines.nth(1).locator(".purchase-line-quantity").fill("4");
+  await page.locator("#shipping_cost").fill("10");
+  await expect(page.locator("#purchase-estimate-value")).toHaveText("79.50 ฿");
+
+  await page.locator("#document_no").fill("QUOTE-TEST-51");
+  await page.locator("#purchase-form button[type=submit]").click();
+  await expect(page.locator("#inline-banner")).toContainText(
+    "สร้างใบสั่งซื้อสำเร็จ",
+  );
+  expect(submittedOrder).toEqual({
+    supplier_id: "5",
+    document_no: "QUOTE-TEST-51",
+    items: [
+      { product_id: 21, quantity: 3, unit_cost: 12.5 },
+      { product_id: 22, quantity: 4, unit_cost: 8 },
+    ],
+    shipping_cost: "10",
+    notes: "",
+  });
+  expect(
+    requests.some(
+      (request) =>
+        request.path === "/api/products/21/supplier-offers" &&
+        request.method === "GET",
+    ),
+  ).toBe(true);
+});
+
+test("supplier history groups every product line under one purchase order", async ({
+  page,
+}) => {
+  const orderLines = [
+    {
+      po_id: 20,
+      supplier_id: 5,
+      supplier_name: "บริษัททดสอบ",
+      status: "received",
+      order_date: "2026-10-07T12:00:00.000Z",
+      product_name: "ปากกาทดสอบ",
+      sku: "PEN-21",
+      quantity: 100,
+      unit_cost: "9.00",
+      shipping_per_unit: "0",
+      document_no: null,
+    },
+    {
+      po_id: 20,
+      supplier_id: 5,
+      supplier_name: "บริษัททดสอบ",
+      status: "received",
+      order_date: "2026-10-07T12:00:00.000Z",
+      product_name: "สมุดทดสอบ",
+      sku: "PAD-22",
+      quantity: 100,
+      unit_cost: "7.50",
+      shipping_per_unit: "0",
+      document_no: null,
+    },
+    {
+      po_id: 20,
+      supplier_id: 5,
+      supplier_name: "บริษัททดสอบ",
+      status: "received",
+      order_date: "2026-10-07T12:00:00.000Z",
+      product_name: "ยางลบทดสอบ",
+      sku: "ER-23",
+      quantity: 100,
+      unit_cost: "3.00",
+      shipping_per_unit: "0",
+      document_no: null,
+    },
+    {
+      po_id: 19,
+      supplier_id: 5,
+      supplier_name: "บริษัททดสอบ",
+      status: "received",
+      order_date: "2026-10-06T12:00:00.000Z",
+      product_name: "ปากกาทดสอบ",
+      sku: "PEN-21",
+      quantity: 50,
+      unit_cost: "10.00",
+      shipping_per_unit: "0",
+      document_no: "INV-19",
+    },
+  ];
+  await mockApi(
+    page,
+    permissions({ can_manage_purchasing: true }),
+    async ({ path, method, url }) => {
+      if (path === "/api/suppliers" && method === "GET") {
+        return {
+          body: [
+            {
+              supplier_id: 5,
+              supplier_name: "บริษัททดสอบ",
+              contact_name: "คุณทดสอบ",
+              order_count: 2,
+              product_count: 3,
+            },
+          ],
+        };
+      }
+      if (path === "/api/purchase-orders") {
+        return {
+          body: url.searchParams.get("status") === "all" ? orderLines : [],
+        };
+      }
+      return undefined;
+    },
+  );
+
+  await page.goto("/purchasing.html");
+  await page
+    .locator(".supplier-select-button")
+    .filter({ hasText: "บริษัททดสอบ" })
+    .click();
+
+  const historyRows = page.locator("#supplier-history-list tr");
+  await expect(historyRows).toHaveCount(2);
+  const firstOrder = historyRows.filter({ hasText: "ดูคำสั่งซื้อ #20" });
+  await expect(firstOrder).toHaveCount(1);
+  await expect(firstOrder).toContainText("ปากกาทดสอบ");
+  await expect(firstOrder).toContainText("สมุดทดสอบ");
+  await expect(firstOrder).toContainText("ยางลบทดสอบ");
+  await expect(firstOrder).toContainText("300 ชิ้น");
+  await expect(firstOrder).toContainText("3 รายการสินค้า");
+  await expect(firstOrder).toContainText("1,950.00 ฿");
+  await expect(firstOrder.locator("a")).toHaveCount(1);
+  await expect(
+    historyRows.filter({ hasText: "ดูคำสั่งซื้อ #19" }),
+  ).toHaveCount(1);
+});
+
+test("receiving a multi-line purchase order records the quantity for each product", async ({
+  page,
+}) => {
+  const lines = [
+    {
+      po_id: 61,
+      po_item_id: 101,
+      supplier_id: 5,
+      status: "pending",
+      order_date: new Date().toISOString(),
+      received_at: null,
+      supplier_name: "บริษัททดสอบ",
+      supplier_contact: "020000000",
+      document_no: "PO-61",
+      shipping_cost: "10",
+      product_id: 21,
+      product_name: "ปากกาทดสอบ",
+      sku: "PEN-21",
+      unit_cost: "12.50",
+      quantity: 5,
+      quantity_ordered: 5,
+      quantity_received: 0,
+      quantity_remaining: 5,
+      shipping_per_unit: "1.00",
+    },
+    {
+      po_id: 61,
+      po_item_id: 102,
+      supplier_id: 5,
+      status: "pending",
+      order_date: new Date().toISOString(),
+      received_at: null,
+      supplier_name: "บริษัททดสอบ",
+      supplier_contact: "020000000",
+      document_no: "PO-61",
+      shipping_cost: "10",
+      product_id: 22,
+      product_name: "สมุดทดสอบ",
+      sku: "PAD-22",
+      unit_cost: "8.00",
+      quantity: 6,
+      quantity_ordered: 6,
+      quantity_received: 0,
+      quantity_remaining: 6,
+      shipping_per_unit: "1.00",
+    },
+  ];
+  let received = false;
+  let submittedReceipt;
+  await mockApi(
+    page,
+    permissions({ can_manage_purchasing: true }),
+    async ({ path, method, body, url }) => {
+      if (path === "/api/purchase-orders" && method === "GET") {
+        return {
+          body: url.searchParams.get("status") === "pending" && !received
+            ? lines
+            : [],
+        };
+      }
+      if (
+        path === "/api/purchase-orders/61/receive" &&
+        method === "POST"
+      ) {
+        submittedReceipt = body;
+        received = true;
+        return {
+          body: { message: "รับสินค้าบางส่วนเข้าสต็อกสำเร็จ", status: "partially_received" },
+        };
+      }
+      return undefined;
+    },
+  );
+
+  await page.goto("/receiving.html");
+  await expect(page.locator("#pending-list tr[data-po-id='61']")).toHaveCount(1);
+  await expect(page.locator("#pending-list tr[data-po-id='61']")).toContainText(
+    "ปากกาทดสอบ",
+  );
+  await expect(page.locator("#pending-list tr[data-po-id='61']")).toContainText(
+    "สมุดทดสอบ",
+  );
+  await expect(page.locator("#pending-count")).toHaveText("1 ใบ");
+  await expect(
+    page.locator("#pending-list tr[data-po-id='61'] button"),
+  ).toHaveCount(1);
+  await page.getByRole("button", { name: "ตรวจรับเข้าสต็อก" }).first().click();
+  await expect(page.locator("#modal-order-lines tr")).toHaveCount(2);
+  await page.locator(".receive-line-quantity").nth(0).fill("2");
+  await page.locator(".receive-line-quantity").nth(1).fill("0");
+  await page.locator("#confirm-receive-button").click();
+  await expect(page.locator(".app-toast")).toContainText(
+    "รับสินค้าบางส่วนเข้าสต็อกสำเร็จ",
+  );
+  expect(submittedReceipt).toEqual({
+    receive_items: [
+      { po_item_id: 101, receive_quantity: 2 },
+      { po_item_id: 102, receive_quantity: 0 },
+    ],
+    close_remaining: false,
+  });
 });

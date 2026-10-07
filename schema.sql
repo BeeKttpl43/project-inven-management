@@ -680,6 +680,32 @@ ALTER SEQUENCE public.suppliers_supplier_id_seq OWNED BY public.suppliers.suppli
 
 
 --
+-- Name: supplier_product_prices; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.supplier_product_prices (
+    supplier_id integer NOT NULL,
+    product_id integer NOT NULL,
+    supplier_sku character varying(80),
+    unit_cost numeric(12,2) NOT NULL,
+    min_order_quantity integer DEFAULT 1 NOT NULL,
+    lead_time_days integer,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT supplier_product_prices_unit_cost_check CHECK ((unit_cost >= (0)::numeric)),
+    CONSTRAINT supplier_product_prices_min_order_quantity_check CHECK ((min_order_quantity > 0)),
+    CONSTRAINT supplier_product_prices_lead_time_days_check CHECK (((lead_time_days IS NULL) OR (lead_time_days >= 0)))
+);
+
+
+--
+-- Name: supplier_product_prices; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.supplier_product_prices
+    ADD CONSTRAINT supplier_product_prices_pkey PRIMARY KEY (supplier_id, product_id);
+
+
+--
 -- Name: users; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -1027,6 +1053,22 @@ ALTER TABLE ONLY public.suppliers
 
 
 --
+-- Name: supplier_product_prices supplier_product_prices_supplier_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.supplier_product_prices
+    ADD CONSTRAINT supplier_product_prices_supplier_id_fkey FOREIGN KEY (supplier_id) REFERENCES public.suppliers(supplier_id) ON DELETE CASCADE;
+
+
+--
+-- Name: supplier_product_prices supplier_product_prices_product_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.supplier_product_prices
+    ADD CONSTRAINT supplier_product_prices_product_id_fkey FOREIGN KEY (product_id) REFERENCES public.products(product_id) ON DELETE CASCADE;
+
+
+--
 -- Name: users users_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -1341,4 +1383,3 @@ ALTER TABLE ONLY public.users
 --
 -- PostgreSQL database dump complete
 --
-

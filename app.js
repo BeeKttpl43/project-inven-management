@@ -269,6 +269,7 @@ async function ensureSalesSellerColumn() {
   `);
   await pool.query(`
     ALTER TABLE purchase_orders
+    ADD COLUMN IF NOT EXISTS supplier_id INTEGER REFERENCES suppliers(supplier_id),
     ADD COLUMN IF NOT EXISTS supplier_name VARCHAR(160),
     ADD COLUMN IF NOT EXISTS supplier_contact VARCHAR(160),
     ADD COLUMN IF NOT EXISTS document_no VARCHAR(80),
@@ -498,6 +499,51 @@ async function ensureSalesSellerColumn() {
     INSERT INTO shop_settings (shop_name, tax_id, address, phone)
     SELECT 'ALLin Shop', '', '', ''
     WHERE NOT EXISTS (SELECT 1 FROM shop_settings)
+  `);
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS supplier_product_prices (
+      supplier_id INTEGER NOT NULL REFERENCES suppliers(supplier_id) ON DELETE CASCADE,
+      product_id INTEGER NOT NULL REFERENCES products(product_id) ON DELETE CASCADE,
+      supplier_sku VARCHAR(80),
+      unit_cost NUMERIC(12,2) NOT NULL CHECK (unit_cost >= 0),
+      min_order_quantity INTEGER NOT NULL DEFAULT 1 CHECK (min_order_quantity > 0),
+      lead_time_days INTEGER CHECK (lead_time_days IS NULL OR lead_time_days >= 0),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      PRIMARY KEY (supplier_id, product_id)
+    )
+  `);
+  await pool.query(`
+    INSERT INTO suppliers (supplier_name)
+    SELECT DISTINCT TRIM(supplier_name)
+    FROM purchase_orders
+    WHERE NULLIF(TRIM(supplier_name), '') IS NOT NULL
+      AND NOT EXISTS (
+        SELECT 1 FROM suppliers s
+        WHERE LOWER(TRIM(s.supplier_name)) = LOWER(TRIM(purchase_orders.supplier_name))
+      )
+  `);
+  await pool.query(`
+    UPDATE purchase_orders po
+    SET supplier_id = (
+      SELECT s.supplier_id
+      FROM suppliers s
+      WHERE LOWER(TRIM(s.supplier_name)) = LOWER(TRIM(po.supplier_name))
+      ORDER BY s.supplier_id
+      LIMIT 1
+    )
+    WHERE po.supplier_id IS NULL
+      AND NULLIF(TRIM(po.supplier_name), '') IS NOT NULL
+  `);
+  await pool.query(`
+    INSERT INTO supplier_product_prices
+      (supplier_id, product_id, unit_cost, updated_at)
+    SELECT DISTINCT ON (po.supplier_id, poi.product_id)
+      po.supplier_id, poi.product_id, poi.unit_cost, po.order_date
+    FROM purchase_orders po
+    JOIN purchase_order_items poi ON poi.po_id = po.po_id
+    WHERE po.supplier_id IS NOT NULL
+    ORDER BY po.supplier_id, poi.product_id, po.order_date DESC, po.po_id DESC
+    ON CONFLICT (supplier_id, product_id) DO NOTHING
   `);
 }
 
@@ -3066,80 +3112,194 @@ app.post(
   requireLogin,
   requirePurchasing,
   async (req, res) => {
-    const productId = Number(req.body.product_id);
-    const quantity = Number(req.body.quantity);
-    const unitCost = Number(req.body.unit_cost);
+    const items = Array.isArray(req.body.items)
+      ? req.body.items.map((item) => ({
+          productId: Number(item?.product_id),
+          quantity: Number(item?.quantity),
+          unitCost: Number(item?.unit_cost),
+        }))
+      : [
+          {
+            productId: Number(req.body.product_id),
+            quantity: Number(req.body.quantity),
+            unitCost: Number(req.body.unit_cost),
+          },
+        ];
     const shippingCost = Number(req.body.shipping_cost ?? 0);
+    const supplierId = Number(req.body.supplier_id);
     const supplierName = String(req.body.supplier_name || "").trim();
     const supplierContact = String(req.body.supplier_contact || "").trim();
     const documentNo = String(req.body.document_no || "").trim();
     const notes = String(req.body.notes || "").trim();
-    if (!Number.isInteger(productId) || productId <= 0) {
+    if (
+      !items.length ||
+      items.some(
+        (item) =>
+          !Number.isInteger(item.productId) ||
+          item.productId <= 0 ||
+          !Number.isInteger(item.quantity) ||
+          item.quantity <= 0 ||
+          item.quantity > 2147483647 ||
+          !Number.isFinite(item.unitCost) ||
+          item.unitCost < 0 ||
+          item.unitCost > 9999999999.99 ||
+          Number(item.unitCost.toFixed(2)) !== item.unitCost,
+      ) ||
+      new Set(items.map((item) => item.productId)).size !== items.length
+    ) {
       return res.status(400).json({ message: "กรุณาเลือกสินค้า" });
     }
-    if (!Number.isInteger(quantity) || quantity <= 0) {
-      return res
-        .status(400)
-        .json({ message: "จำนวนต้องเป็นจำนวนเต็มที่มากกว่า 0" });
-    }
     if (
-      !Number.isFinite(unitCost) ||
-      unitCost < 0 ||
       !Number.isFinite(shippingCost) ||
       shippingCost < 0 ||
-      !supplierName
+      shippingCost > 9999999999.99 ||
+      Number(shippingCost.toFixed(2)) !== shippingCost ||
+      documentNo.length > 80 ||
+      supplierContact.length > 160
     ) {
       return res.status(400).json({
-        message: "กรุณาระบุซัพพลายเออร์ ต้นทุน และค่าขนส่งให้ถูกต้อง",
+        message: "กรุณาตรวจสอบค่าขนส่งและเลขอ้างอิงเอกสาร",
       });
     }
     const client = await pool.connect();
     try {
       await client.query("BEGIN");
-      const product = await client.query(
-        "SELECT product_id, product_name, is_deleted FROM products WHERE product_id = $1",
-        [productId],
-      );
-      if (product.rows.length === 0 || product.rows[0].is_deleted) {
+      let resolvedSupplierId = Number.isInteger(supplierId) && supplierId > 0
+        ? supplierId
+        : null;
+      let resolvedSupplierName = supplierName;
+      let resolvedSupplierContact = supplierContact;
+
+      if (resolvedSupplierId) {
+        const supplier = await client.query(
+          `SELECT supplier_id, supplier_name, contact_name, phone
+           FROM suppliers WHERE supplier_id = $1 FOR UPDATE`,
+          [resolvedSupplierId],
+        );
+        if (!supplier.rows.length) {
+          await client.query("ROLLBACK");
+          return res.status(404).json({ message: "ไม่พบซัพพลายเออร์" });
+        }
+        resolvedSupplierName = supplier.rows[0].supplier_name;
+        resolvedSupplierContact =
+          supplier.rows[0].contact_name || supplier.rows[0].phone || "";
+      } else if (supplierName) {
+        const supplier = await client.query(
+          `SELECT supplier_id, supplier_name, contact_name, phone
+           FROM suppliers
+           WHERE LOWER(TRIM(supplier_name)) = LOWER(TRIM($1))
+           ORDER BY supplier_id LIMIT 1 FOR UPDATE`,
+          [supplierName],
+        );
+        if (supplier.rows.length) {
+          resolvedSupplierId = supplier.rows[0].supplier_id;
+          resolvedSupplierName = supplier.rows[0].supplier_name;
+          resolvedSupplierContact =
+            supplier.rows[0].contact_name || supplier.rows[0].phone || supplierContact;
+        } else {
+          const supplierInsert = await client.query(
+            `INSERT INTO suppliers (supplier_name, contact_name)
+             VALUES ($1, NULLIF($2, '')) RETURNING supplier_id`,
+            [supplierName, supplierContact],
+          );
+          resolvedSupplierId = supplierInsert.rows[0].supplier_id;
+        }
+      } else {
         await client.query("ROLLBACK");
-        return res.status(404).json({ message: "ไม่พบสินค้า" });
+        return res.status(400).json({ message: "กรุณาเลือกซัพพลายเออร์" });
       }
+
+      const productsResult = await client.query(
+        `SELECT product_id, product_name, sku, is_deleted
+         FROM products WHERE product_id = ANY($1::int[]) FOR UPDATE`,
+        [items.map((item) => item.productId)],
+      );
+      const productsById = new Map(
+        productsResult.rows.map((product) => [product.product_id, product]),
+      );
+      if (
+        productsResult.rows.length !== items.length ||
+        productsResult.rows.some((product) => product.is_deleted)
+      ) {
+        await client.query("ROLLBACK");
+        return res.status(404).json({ message: "ไม่พบสินค้าบางรายการ" });
+      }
+
+      const supplierPrices = await client.query(
+        `SELECT product_id, min_order_quantity
+         FROM supplier_product_prices
+         WHERE supplier_id = $1 AND product_id = ANY($2::int[])`,
+        [resolvedSupplierId, items.map((item) => item.productId)],
+      );
+      const minimumByProduct = new Map(
+        supplierPrices.rows.map((price) => [
+          price.product_id,
+          Number(price.min_order_quantity),
+        ]),
+      );
+      const belowMinimum = items.find(
+        (item) => item.quantity < (minimumByProduct.get(item.productId) || 1),
+      );
+      if (belowMinimum) {
+        await client.query("ROLLBACK");
+        return res.status(400).json({
+          message: `จำนวนสินค้าต่ำกว่าขั้นต่ำ (${minimumByProduct.get(belowMinimum.productId)} ชิ้น)`,
+        });
+      }
+
       const order = await client.query(
         `INSERT INTO purchase_orders
-         (created_by, status, supplier_name, supplier_contact, document_no, notes, shipping_cost)
-         VALUES ($1, 'pending', $2, $3, $4, $5, $6)
+         (supplier_id, created_by, status, supplier_name, supplier_contact, document_no, notes, shipping_cost)
+         VALUES ($1, $2, 'pending', $3, $4, $5, $6, $7)
          RETURNING po_id, status, order_date, supplier_name, document_no, shipping_cost`,
         [
+          resolvedSupplierId,
           req.session.user.id,
-          supplierName,
-          supplierContact || null,
+          resolvedSupplierName,
+          resolvedSupplierContact || null,
           documentNo || null,
           notes || null,
           shippingCost,
         ],
       );
-      await client.query(
-        "INSERT INTO purchase_order_items (po_id, product_id, quantity, unit_cost) VALUES ($1, $2, $3, $4)",
-        [order.rows[0].po_id, productId, quantity, unitCost],
-      );
+      for (const item of items) {
+        await client.query(
+          `INSERT INTO purchase_order_items
+           (po_id, product_id, quantity, unit_cost)
+           VALUES ($1, $2, $3, $4)`,
+          [order.rows[0].po_id, item.productId, item.quantity, item.unitCost],
+        );
+        await client.query(
+          `INSERT INTO supplier_product_prices (supplier_id, product_id, unit_cost, updated_at)
+           VALUES ($1, $2, $3, NOW())
+           ON CONFLICT (supplier_id, product_id)
+           DO UPDATE SET unit_cost = EXCLUDED.unit_cost, updated_at = NOW()`,
+          [resolvedSupplierId, item.productId, item.unitCost],
+        );
+      }
       await writeAuditLog(client, {
         userId: req.session.user.id,
         action: "purchase.created",
         entityType: "purchase_order",
         entityId: order.rows[0].po_id,
         details: {
-          supplierName,
+          supplierName: resolvedSupplierName,
           documentNo,
-          productName: product.rows[0].product_name,
-          quantity,
-          unitCost,
+          items: items.map((item) => ({
+            productName: productsById.get(item.productId).product_name,
+            quantity: item.quantity,
+            unitCost: item.unitCost,
+          })),
           shippingCost,
         },
       });
       await client.query("COMMIT");
       res
         .status(201)
-        .json({ message: "สร้างรายการสั่งซื้อสำเร็จ", order: order.rows[0] });
+        .json({
+          message: `สร้างใบสั่งซื้อ #${order.rows[0].po_id} จำนวน ${items.length} รายการสำเร็จ`,
+          order: order.rows[0],
+        });
     } catch (err) {
       await client.query("ROLLBACK");
       console.error("Create purchase order failed:", err.message);
@@ -3203,6 +3363,65 @@ app.post(
 );
 
 app.get(
+  "/api/products/:id/supplier-offers",
+  requireLogin,
+  requirePurchasing,
+  async (req, res) => {
+    const productId = Number(req.params.id);
+    if (!Number.isInteger(productId) || productId <= 0) {
+      return res.status(400).json({ message: "รหัสสินค้าไม่ถูกต้อง" });
+    }
+    try {
+      const product = await pool.query(
+        "SELECT product_id FROM products WHERE product_id = $1 AND is_deleted = false",
+        [productId],
+      );
+      if (!product.rows.length) {
+        return res.status(404).json({ message: "ไม่พบสินค้า" });
+      }
+      const offers = await pool.query(
+        `WITH latest_purchase AS (
+          SELECT DISTINCT ON (po.supplier_id, poi.product_id)
+            po.supplier_id, poi.product_id, poi.unit_cost, po.order_date
+          FROM purchase_orders po
+          JOIN purchase_order_items poi ON poi.po_id = po.po_id
+          WHERE po.supplier_id IS NOT NULL
+            AND po.status <> 'cancelled'
+            AND poi.product_id = $1
+          ORDER BY po.supplier_id, poi.product_id, po.order_date DESC, po.po_id DESC
+        )
+        SELECT s.supplier_id, s.supplier_name, s.contact_name, s.phone,
+          spp.supplier_sku,
+          COALESCE(spp.unit_cost, latest.unit_cost) AS unit_cost,
+          COALESCE(spp.min_order_quantity, 1) AS min_order_quantity,
+          spp.lead_time_days,
+          CASE
+            WHEN spp.unit_cost IS NOT NULL THEN 'catalog'
+            WHEN latest.unit_cost IS NOT NULL THEN 'history'
+            ELSE 'unset'
+          END AS price_source,
+          COALESCE(spp.updated_at, latest.order_date) AS price_updated_at
+        FROM suppliers s
+        LEFT JOIN supplier_product_prices spp
+          ON spp.supplier_id = s.supplier_id AND spp.product_id = $1
+        LEFT JOIN latest_purchase latest
+          ON latest.supplier_id = s.supplier_id
+         AND latest.product_id = $1
+        ORDER BY
+          (COALESCE(spp.unit_cost, latest.unit_cost) IS NULL),
+          COALESCE(spp.unit_cost, latest.unit_cost),
+          s.supplier_name`,
+        [productId],
+      );
+      res.json(offers.rows);
+    } catch (err) {
+      console.error("Load product supplier offers failed:", err.message);
+      res.status(500).json({ message: "โหลดราคาจากซัพพลายเออร์ไม่สำเร็จ" });
+    }
+  },
+);
+
+app.get(
   "/api/purchase-orders",
   requireLogin,
   requirePurchasing,
@@ -3223,10 +3442,11 @@ app.get(
         params = [status];
       }
       const result = await pool.query(
-        `SELECT po.po_id, po.status, po.order_date, po.received_at, po.supplier_name,
+        `SELECT po.po_id, po.supplier_id, po.status, po.order_date, po.received_at, po.supplier_name,
             po.supplier_contact, po.document_no, po.notes,
             po.shipping_cost,
             p.product_id, p.product_name, p.cost_price, p.sku,
+            poi.po_item_id,
             poi.quantity AS quantity_ordered,
             COALESCE(poi.quantity_received, 0) AS quantity_received,
             GREATEST(0, poi.quantity - COALESCE(poi.quantity_received, 0)) AS quantity_remaining,
@@ -3261,38 +3481,22 @@ app.get(
 app.get("/api/suppliers", requireLogin, requirePurchasing, async (req, res) => {
   try {
     const result = await pool.query(`
-        WITH order_rows AS (
-          SELECT po.po_id, po.supplier_name, po.supplier_contact, po.order_date,
-                 poi.product_id, poi.unit_cost
-          FROM purchase_orders po
-          JOIN purchase_order_items poi ON poi.po_id = po.po_id
-          WHERE NULLIF(TRIM(po.supplier_name), '') IS NOT NULL
-         ), latest_orders AS (
-          SELECT DISTINCT ON (supplier_name)
-             supplier_name, unit_cost, order_date
-          FROM order_rows
-          ORDER BY supplier_name, order_date DESC, po_id DESC
-         ), latest_contacts AS (
-           SELECT DISTINCT ON (supplier_name)
-             supplier_name, supplier_contact
-           FROM order_rows
-           WHERE NULLIF(TRIM(supplier_contact), '') IS NOT NULL
-           ORDER BY supplier_name, order_date DESC, po_id DESC
-        )
-        SELECT rows.supplier_name,
-           COALESCE(contact.supplier_contact, '') AS supplier_contact,
-               COUNT(DISTINCT rows.po_id)::int AS order_count,
-               COUNT(DISTINCT rows.product_id)::int AS product_count,
-               MAX(rows.order_date) AS last_order_date,
-               latest.unit_cost AS latest_unit_cost
-        FROM order_rows rows
-        JOIN latest_orders latest ON latest.supplier_name = rows.supplier_name
-        LEFT JOIN latest_contacts contact ON contact.supplier_name = rows.supplier_name
-        GROUP BY rows.supplier_name, contact.supplier_contact,
-                 latest.unit_cost
-        ORDER BY MAX(rows.order_date) DESC, rows.supplier_name ASC
+        SELECT s.supplier_id, s.supplier_name, s.contact_name, s.phone, s.email,
+          s.address, COUNT(DISTINCT po.po_id)::int AS order_count,
+          COUNT(DISTINCT spp.product_id)::int AS product_count,
+          MAX(po.order_date) AS last_order_date
+        FROM suppliers s
+        LEFT JOIN purchase_orders po ON po.supplier_id = s.supplier_id
+        LEFT JOIN supplier_product_prices spp ON spp.supplier_id = s.supplier_id
+        GROUP BY s.supplier_id
+        ORDER BY s.supplier_name
       `);
-    res.json(result.rows);
+    res.json(
+      result.rows.map((row) => ({
+        ...row,
+        supplier_contact: row.contact_name || row.phone || "",
+      })),
+    );
   } catch (err) {
     console.error(err);
     res.status(500).json({
@@ -3301,11 +3505,188 @@ app.get("/api/suppliers", requireLogin, requirePurchasing, async (req, res) => {
   }
 });
 
+app.post("/api/suppliers", requireLogin, requirePurchasing, async (req, res) => {
+  const supplierName = String(req.body?.supplier_name || "").trim();
+  const contactName = String(req.body?.contact_name || "").trim();
+  const phone = String(req.body?.phone || "").trim();
+  const email = String(req.body?.email || "").trim();
+  const address = String(req.body?.address || "").trim();
+  if (
+    !supplierName ||
+    supplierName.length > 150 ||
+    contactName.length > 100 ||
+    phone.length > 20 ||
+    email.length > 100
+  ) {
+    return res.status(400).json({ message: "กรุณาระบุชื่อซัพพลายเออร์ไม่เกิน 150 ตัวอักษร" });
+  }
+  const client = await pool.connect();
+  try {
+  await client.query("BEGIN");
+  const duplicate = await client.query(
+    "SELECT 1 FROM suppliers WHERE LOWER(TRIM(supplier_name)) = LOWER(TRIM($1)) LIMIT 1",
+    [supplierName],
+  );
+  if (duplicate.rows.length) {
+    await client.query("ROLLBACK");
+    return res.status(409).json({ message: "มีซัพพลายเออร์ชื่อนี้อยู่แล้ว" });
+  }
+  const result = await client.query(
+    `INSERT INTO suppliers (supplier_name, contact_name, phone, email, address)
+     VALUES ($1, NULLIF($2, ''), NULLIF($3, ''), NULLIF($4, ''), NULLIF($5, ''))
+     RETURNING supplier_id, supplier_name, contact_name, phone, email, address`,
+    [supplierName, contactName, phone, email, address],
+  );
+  await writeAuditLog(client, {
+    userId: req.session.user.id,
+    action: "supplier.created",
+    entityType: "supplier",
+    entityId: result.rows[0].supplier_id,
+    details: { supplierName },
+  });
+  await client.query("COMMIT");
+  res.status(201).json({ supplier: result.rows[0], message: "เพิ่มซัพพลายเออร์แล้ว" });
+  } catch (err) {
+  await client.query("ROLLBACK");
+  console.error("Create supplier failed:", err.message);
+  res.status(500).json({ message: "ไม่สามารถเพิ่มซัพพลายเออร์ได้" });
+  } finally {
+  client.release();
+  }
+});
+
+app.get(
+  "/api/suppliers/:id/products",
+  requireLogin,
+  requirePurchasing,
+  async (req, res) => {
+    const supplierId = Number(req.params.id);
+    if (!Number.isInteger(supplierId) || supplierId <= 0) {
+      return res.status(400).json({ message: "รหัสซัพพลายเออร์ไม่ถูกต้อง" });
+    }
+    try {
+      const supplier = await pool.query(
+        "SELECT 1 FROM suppliers WHERE supplier_id = $1",
+        [supplierId],
+      );
+      if (!supplier.rows.length) {
+        return res.status(404).json({ message: "ไม่พบซัพพลายเออร์" });
+      }
+      const result = await pool.query(
+        `SELECT p.product_id, p.sku, p.product_name, p.current_stock,
+          spp.supplier_sku, spp.unit_cost, spp.min_order_quantity,
+          spp.lead_time_days, spp.updated_at
+         FROM products p
+         LEFT JOIN supplier_product_prices spp
+           ON spp.product_id = p.product_id AND spp.supplier_id = $1
+         WHERE p.is_deleted = false
+         ORDER BY p.product_name`,
+        [supplierId],
+      );
+      res.json(result.rows);
+    } catch (err) {
+      console.error("Load supplier product prices failed:", err.message);
+      res.status(500).json({ message: "โหลดราคาสินค้าของซัพพลายเออร์ไม่สำเร็จ" });
+    }
+  },
+);
+
+app.put(
+  "/api/suppliers/:id/products/:productId",
+  requireLogin,
+  requirePurchasing,
+  async (req, res) => {
+    const supplierId = Number(req.params.id);
+    const productId = Number(req.params.productId);
+    const unitCost = Number(req.body?.unit_cost);
+    const minimum = Number(req.body?.min_order_quantity ?? 1);
+    const leadTime =
+      req.body?.lead_time_days === "" || req.body?.lead_time_days == null
+        ? null
+        : Number(req.body.lead_time_days);
+    const supplierSku = String(req.body?.supplier_sku || "").trim();
+    if (
+      !Number.isInteger(supplierId) ||
+      supplierId <= 0 ||
+      !Number.isInteger(productId) ||
+      productId <= 0 ||
+      !Number.isFinite(unitCost) ||
+      unitCost < 0 ||
+      unitCost > 9999999999.99 ||
+      Number(unitCost.toFixed(2)) !== unitCost ||
+      !Number.isInteger(minimum) ||
+      minimum < 1 ||
+      minimum > 2147483647 ||
+      supplierSku.length > 80 ||
+      (leadTime !== null &&
+        (!Number.isInteger(leadTime) ||
+          leadTime < 0 ||
+          leadTime > 2147483647))
+    ) {
+      return res.status(400).json({ message: "กรุณาตรวจสอบราคา จำนวนสั่งขั้นต่ำ และระยะเวลาจัดส่ง" });
+    }
+    const client = await pool.connect();
+    try {
+      await client.query("BEGIN");
+      const result = await client.query(
+        `INSERT INTO supplier_product_prices
+         (supplier_id, product_id, supplier_sku, unit_cost, min_order_quantity, lead_time_days, updated_at)
+         SELECT $1, p.product_id, NULLIF($3, ''), $4, $5, $6, NOW()
+         FROM products p
+         WHERE p.product_id = $2 AND p.is_deleted = false
+           AND EXISTS (SELECT 1 FROM suppliers s WHERE s.supplier_id = $1)
+         ON CONFLICT (supplier_id, product_id)
+         DO UPDATE SET supplier_sku = EXCLUDED.supplier_sku,
+           unit_cost = EXCLUDED.unit_cost,
+           min_order_quantity = EXCLUDED.min_order_quantity,
+           lead_time_days = EXCLUDED.lead_time_days,
+           updated_at = NOW()
+         RETURNING *`,
+        [supplierId, productId, supplierSku, unitCost, minimum, leadTime],
+      );
+      if (!result.rows.length) {
+        await client.query("ROLLBACK");
+        return res.status(404).json({ message: "ไม่พบซัพพลายเออร์หรือสินค้า" });
+      }
+      const names = await client.query(
+        `SELECT s.supplier_name, p.product_name
+         FROM suppliers s CROSS JOIN products p
+         WHERE s.supplier_id = $1 AND p.product_id = $2`,
+        [supplierId, productId],
+      );
+      await writeAuditLog(client, {
+        userId: req.session.user.id,
+        action: "supplier.product_price_updated",
+        entityType: "supplier",
+        entityId: supplierId,
+        details: {
+          supplierName: names.rows[0].supplier_name,
+          productName: names.rows[0].product_name,
+          unitCost,
+          minOrderQuantity: minimum,
+          leadTimeDays: leadTime,
+        },
+      });
+      await client.query("COMMIT");
+      res.json({ price: result.rows[0], message: "บันทึกราคาซัพพลายเออร์แล้ว" });
+    } catch (err) {
+      await client.query("ROLLBACK");
+      console.error("Save supplier product price failed:", err.message);
+      res.status(500).json({ message: "บันทึกราคาซัพพลายเออร์ไม่สำเร็จ" });
+    } finally {
+      client.release();
+    }
+  },
+);
+
 app.post(
   "/api/purchase-orders/:id/receive",
   requireLogin,
   requirePurchasing,
   async (req, res) => {
+    const requestedItems = Array.isArray(req.body?.receive_items)
+      ? req.body.receive_items
+      : null;
     const bodyQty = req.body?.receive_quantity;
     const receiveQtyReq =
       bodyQty !== undefined && bodyQty !== "" && bodyQty !== null
@@ -3317,7 +3698,8 @@ app.post(
     try {
       await client.query("BEGIN");
       const order = await client.query(
-        `SELECT po.po_id, po.status, po.supplier_name, po.document_no, poi.product_id,
+        `SELECT po.po_id, po.status, po.supplier_name, po.document_no,
+          poi.po_item_id, poi.product_id,
           poi.quantity AS quantity_ordered, COALESCE(poi.quantity_received, 0) AS quantity_received,
           poi.unit_cost,
           COALESCE(po.shipping_cost / NULLIF((SELECT SUM(poi_total.quantity) FROM purchase_order_items poi_total WHERE poi_total.po_id = po.po_id), 0), 0) AS shipping_per_unit,
@@ -3338,22 +3720,76 @@ app.post(
           message: "ไม่สามารถรับสินค้าที่ถูกลบออกจากแคตตาล็อกแล้ว",
         });
       }
+      if (receiveQtyReq !== null && order.rows.length !== 1 && !requestedItems) {
+        await client.query("ROLLBACK");
+        return res.status(400).json({
+          message: "ใบสั่งซื้อนี้มีหลายรายการ กรุณาระบุจำนวนรับแยกตามสินค้า",
+        });
+      }
+
+      const receiveByItem = new Map();
+      if (requestedItems) {
+        for (const item of requestedItems) {
+          const itemId = Number(item.po_item_id);
+          const quantity = Number(item.receive_quantity);
+          if (
+            !Number.isInteger(itemId) ||
+            !Number.isInteger(quantity) ||
+            quantity < 0 ||
+            receiveByItem.has(itemId)
+          ) {
+            await client.query("ROLLBACK");
+            return res.status(400).json({
+              message: "จำนวนรับเข้าแยกตามรายการไม่ถูกต้อง",
+            });
+          }
+          receiveByItem.set(itemId, quantity);
+        }
+        if (
+          [...receiveByItem.keys()].some(
+            (itemId) => !order.rows.some((item) => item.po_item_id === itemId),
+          )
+        ) {
+          await client.query("ROLLBACK");
+          return res.status(400).json({
+            message: "พบรายการสินค้าที่ไม่ได้อยู่ในใบสั่งซื้อนี้",
+          });
+        }
+      }
+      if (
+        requestedItems &&
+        !closeRemaining &&
+        [...receiveByItem.values()].every((quantity) => quantity === 0)
+      ) {
+        await client.query("ROLLBACK");
+        return res.status(400).json({
+          message: "กรุณาระบุจำนวนรับอย่างน้อยหนึ่งรายการ",
+        });
+      }
 
       let fullyCompleted = true;
       let totalReceivedThisSession = 0;
+      const receivedItems = [];
 
       for (const item of order.rows) {
         const remaining =
           Number(item.quantity_ordered) - Number(item.quantity_received);
         if (remaining <= 0) continue;
 
-        let receiveQuantity =
-          receiveQtyReq !== null ? receiveQtyReq : remaining;
-        if (!Number.isInteger(receiveQuantity) || receiveQuantity <= 0) {
+        const receiveQuantity = requestedItems
+          ? (receiveByItem.get(item.po_item_id) ?? 0)
+          : receiveQtyReq !== null
+            ? receiveQtyReq
+            : remaining;
+        if (!Number.isInteger(receiveQuantity) || receiveQuantity < 0) {
           await client.query("ROLLBACK");
           return res
             .status(400)
-            .json({ message: "จำนวนที่รับเข้าต้องเป็นจำนวนเต็มมากกว่า 0" });
+            .json({ message: "จำนวนที่รับเข้าต้องเป็นจำนวนเต็มตั้งแต่ 0 ขึ้นไป" });
+        }
+        if (receiveQuantity === 0) {
+          fullyCompleted = false;
+          continue;
         }
         if (receiveQuantity > remaining) {
           await client.query("ROLLBACK");
@@ -3367,10 +3803,15 @@ app.post(
         totalReceivedThisSession += receiveQuantity;
         const landedUnitCost =
           Number(item.unit_cost) + Number(item.shipping_per_unit || 0);
+        receivedItems.push({
+          productName: item.product_name,
+          quantity: receiveQuantity,
+          unitCost: landedUnitCost,
+        });
 
         await client.query(
-          "UPDATE purchase_order_items SET quantity_received = $1 WHERE po_id = $2 AND product_id = $3",
-          [newReceivedTotal, req.params.id, item.product_id],
+          "UPDATE purchase_order_items SET quantity_received = $1 WHERE po_item_id = $2",
+          [newReceivedTotal, item.po_item_id],
         );
 
         await reconcileProductStock(
@@ -3431,6 +3872,7 @@ app.post(
           supplierName: order.rows[0].supplier_name,
           documentNo: order.rows[0].document_no,
           receivedThisSession: totalReceivedThisSession,
+          receivedItems,
           finalStatus,
         },
       });

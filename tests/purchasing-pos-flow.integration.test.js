@@ -138,6 +138,7 @@ test(
     const managerName = `${prefix}_manager`;
     const fixtureUsers = [];
     const fixtureProducts = [];
+    const fixtureSuppliers = [];
     let child;
     let sidebarEventReader;
     let serverOutput = "";
@@ -191,6 +192,27 @@ test(
         )
       ).rows[0].product_id;
       fixtureProducts.push(prod2);
+
+      const prod3 = (
+        await pool.query(
+          `INSERT INTO products
+           (sku, product_name, cost_price, sell_price, current_stock, reorder_point)
+           VALUES ($1, 'Supplier Multi-line Test A', 0, 40, 0, 5)
+           RETURNING product_id`,
+          [`${prefix}-MLA`],
+        )
+      ).rows[0].product_id;
+      fixtureProducts.push(prod3);
+      const prod4 = (
+        await pool.query(
+          `INSERT INTO products
+           (sku, product_name, cost_price, sell_price, current_stock, reorder_point)
+           VALUES ($1, 'Supplier Multi-line Test B', 0, 55, 0, 5)
+           RETURNING product_id`,
+          [`${prefix}-MLB`],
+        )
+      ).rows[0].product_id;
+      fixtureProducts.push(prod4);
 
       const port = await listenOnFreePort();
       const baseUrl = `http://127.0.0.1:${port}`;
@@ -490,6 +512,172 @@ test(
         },
       );
 
+      await t.test(
+        "supplier catalog pricing and multi-line purchase orders receive each product quantity independently",
+        async () => {
+          const supplierName = `Multi-line Supplier ${suffix}`;
+          const supplierRes = await managerApi("/api/suppliers", {
+            method: "POST",
+            body: {
+              supplier_name: supplierName,
+              contact_name: "Procurement Test",
+              phone: "0000000000",
+              email: "procurement@example.test",
+            },
+          });
+          assert.equal(supplierRes.status, 201, supplierRes.body.message);
+          const supplierId = supplierRes.body.supplier.supplier_id;
+          fixtureSuppliers.push(supplierId);
+
+          const priceA = await managerApi(
+            `/api/suppliers/${supplierId}/products/${prod3}`,
+            {
+              method: "PUT",
+              body: {
+                supplier_sku: "VEND-A",
+                unit_cost: 10,
+                min_order_quantity: 2,
+                lead_time_days: 4,
+              },
+            },
+          );
+          assert.equal(priceA.status, 200, priceA.body.message);
+          const priceB = await managerApi(
+            `/api/suppliers/${supplierId}/products/${prod4}`,
+            {
+              method: "PUT",
+              body: {
+                supplier_sku: "VEND-B",
+                unit_cost: 20,
+                min_order_quantity: 3,
+                lead_time_days: 7,
+              },
+            },
+          );
+          assert.equal(priceB.status, 200, priceB.body.message);
+
+          const offers = await managerApi(
+            `/api/suppliers/${supplierId}/products`,
+          );
+          assert.equal(offers.status, 200);
+          assert.equal(
+            Number(offers.body.find((item) => item.product_id === prod3).unit_cost),
+            10,
+          );
+          const productOffers = await managerApi(
+            `/api/products/${prod3}/supplier-offers`,
+          );
+          assert.equal(productOffers.status, 200);
+          const productOffer = productOffers.body.find(
+            (item) => Number(item.supplier_id) === Number(supplierId),
+          );
+          assert.equal(Number(productOffer.unit_cost), 10);
+          assert.equal(productOffer.price_source, "catalog");
+          assert.ok(
+            productOffers.body.find(
+              (item) => Number(item.supplier_id) === Number(supplierId),
+            ),
+          );
+
+          const belowMinimum = await managerApi("/api/purchase-orders", {
+            method: "POST",
+            body: {
+              supplier_id: supplierId,
+              items: [
+                { product_id: prod3, quantity: 1, unit_cost: 10 },
+                { product_id: prod4, quantity: 3, unit_cost: 20 },
+              ],
+            },
+          });
+          assert.equal(belowMinimum.status, 400);
+
+          const orderRes = await managerApi("/api/purchase-orders", {
+            method: "POST",
+            body: {
+              supplier_id: supplierId,
+              document_no: `ML-${prefix}`,
+              shipping_cost: 13,
+              items: [
+                { product_id: prod3, quantity: 5, unit_cost: 10 },
+                { product_id: prod4, quantity: 6, unit_cost: 20 },
+              ],
+            },
+          });
+          assert.equal(orderRes.status, 201, orderRes.body.message);
+          const multiOrderId = orderRes.body.order.po_id;
+          const unchangedStocks = await pool.query(
+            "SELECT product_id, current_stock FROM products WHERE product_id = ANY($1::int[])",
+            [[prod3, prod4]],
+          );
+          assert.deepEqual(
+            unchangedStocks.rows.map((row) => Number(row.current_stock)),
+            [0, 0],
+          );
+
+          const pending = await managerApi("/api/purchase-orders");
+          const orderLines = pending.body.filter(
+            (item) => Number(item.po_id) === Number(multiOrderId),
+          );
+          assert.equal(orderLines.length, 2);
+          const lineA = orderLines.find(
+            (item) => Number(item.product_id) === prod3,
+          );
+          const lineB = orderLines.find(
+            (item) => Number(item.product_id) === prod4,
+          );
+          assert.ok(lineA?.po_item_id);
+          assert.ok(lineB?.po_item_id);
+
+          const partialReceive = await managerApi(
+            `/api/purchase-orders/${multiOrderId}/receive`,
+            {
+              method: "POST",
+              body: {
+                receive_items: [
+                  { po_item_id: lineA.po_item_id, receive_quantity: 2 },
+                  { po_item_id: lineB.po_item_id, receive_quantity: 3 },
+                ],
+              },
+            },
+          );
+          assert.equal(partialReceive.status, 200, partialReceive.body.message);
+          assert.equal(partialReceive.body.status, "partially_received");
+          const partialStocks = await pool.query(
+            "SELECT product_id, current_stock FROM products WHERE product_id = ANY($1::int[]) ORDER BY product_id",
+            [[prod3, prod4]],
+          );
+          assert.deepEqual(
+            partialStocks.rows.map((row) => Number(row.current_stock)),
+            [2, 3],
+          );
+
+          const completeReceive = await managerApi(
+            `/api/purchase-orders/${multiOrderId}/receive`,
+            { method: "POST" },
+          );
+          assert.equal(completeReceive.status, 200, completeReceive.body.message);
+          assert.equal(completeReceive.body.status, "received");
+          const finalLots = await pool.query(
+            `SELECT product_id, SUM(quantity_received)::int AS quantity,
+              MAX(unit_cost)::numeric AS unit_cost
+             FROM inventory_lots
+             WHERE product_id = ANY($1::int[])
+             GROUP BY product_id ORDER BY product_id`,
+            [[prod3, prod4]],
+          );
+          assert.deepEqual(
+            finalLots.rows.map((row) => [
+              Number(row.quantity),
+              Number(row.unit_cost),
+            ]),
+            [
+              [5, 11.18],
+              [6, 21.18],
+            ],
+          );
+        },
+      );
+
       let saleId1;
       await t.test(
         "pos sale forbids overselling and deducts from oldest lot first (FIFO)",
@@ -710,19 +898,22 @@ test(
           userIds.length ||
           productIds.length ||
           poIds.length ||
-          saleIds.length
+          saleIds.length ||
+          fixtureSuppliers.length
         ) {
           await pool.query(
             `DELETE FROM audit_logs
              WHERE user_id = ANY($1::int[])
                 OR entity_id = ANY($2::text[])
                 OR entity_id = ANY($3::text[])
-                OR entity_id = ANY($4::text[])`,
+                OR entity_id = ANY($4::text[])
+                OR (entity_type = 'supplier' AND entity_id = ANY($5::text[]))`,
             [
               userIds,
               poIds.map(String),
               saleIds.map(String),
               productIds.map(String),
+              fixtureSuppliers.map(String),
             ],
           );
         }
@@ -756,6 +947,13 @@ test(
           await pool.query(
             "DELETE FROM purchase_orders WHERE po_id = ANY($1::int[]) OR created_by = ANY($2::int[]) OR received_by = ANY($2::int[])",
             [poIds, userIds],
+          );
+        }
+
+        if (fixtureSuppliers.length) {
+          await pool.query(
+            "DELETE FROM suppliers WHERE supplier_id = ANY($1::int[])",
+            [fixtureSuppliers],
           );
         }
 
