@@ -93,7 +93,7 @@
       </section>
       <div class="row g-4">
         <!-- รายการสินค้าให้เลือก -->
-        <div class="col-md-7">
+        <div class="col-xl-8">
           <div class="card border-0 shadow-sm">
             <div class="card-header bg-white py-3">
               <div
@@ -155,8 +155,8 @@
         </div>
 
         <!-- ตะกร้าสินค้า และคิดเงิน -->
-        <div class="col-md-5">
-          <div class="card border-0 shadow-sm">
+        <div class="col-xl-4">
+          <div class="card border-0 shadow-sm pos-cart-card">
             <div class="card-header bg-primary text-white py-3">
               <div class="d-flex justify-content-between align-items-center">
                 <h5 class="mb-0">รายการสั่งซื้อ</h5>
@@ -724,19 +724,29 @@
           ? pageProducts
               .map(
                 (p) => `
-              <div class="col-md-6 pos-product-card">
-                <div class="card h-100 ${p.current_stock <= 0 ? "bg-light text-muted" : ""}">
+              <div class="col-6 col-lg-4 pos-product-card">
+                <article class="card pos-product-tile h-100 ${p.current_stock <= 0 ? "is-out-of-stock" : ""}">
+                  <div class="pos-product-image-wrap">
+                    ${p.has_image ? `<img class="pos-product-image" src="/api/products/${p.product_id}/image?v=${encodeURIComponent(p.image_updated_at || "")}" alt="${p.product_name}" loading="lazy" onerror="this.hidden=true;this.nextElementSibling.hidden=false">` : ""}
+                    <div class="pos-product-image-placeholder" ${p.has_image ? "hidden" : ""}>
+                      <span aria-hidden="true">▧</span>
+                      <small>ไม่มีรูปสินค้า</small>
+                    </div>
+                    <span class="pos-product-stock-badge ${p.current_stock <= 0 ? "is-out" : ""}">
+                      ${p.current_stock <= 0 ? "สินค้าหมด" : `เหลือ ${p.current_stock}`}
+                    </span>
+                  </div>
                   <div class="card-body">
+                    <div class="pos-product-meta">${p.category_name || "ทั่วไป"}${p.sku ? ` · ${p.sku}` : ""}</div>
                     <h6 class="card-title">${p.product_name}</h6>
-                    <p class="card-text text-primary fw-bold mb-1">${formatMoney(p.sell_price)}</p>
-                    <small class="d-block mb-2">คงเหลือ: ${p.current_stock} ชิ้น</small>
-                    <button class="btn btn-sm btn-outline-primary w-100"
+                    <p class="card-text pos-product-price">${formatMoney(p.sell_price)}</p>
+                    <button class="btn btn-sm btn-outline-primary w-100 pos-product-add-button"
                             onclick="addToCart(${p.product_id})"
                             ${p.current_stock <= 0 || p.is_active === false ? "disabled" : ""}>
                       ${p.current_stock <= 0 || p.is_active === false ? "สินค้าหมด" : "+ เพิ่มในตะกร้า"}
                     </button>
                   </div>
-                </div>
+                </article>
               </div>
             `,
               )

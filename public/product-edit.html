@@ -63,6 +63,58 @@
           <span id="status-badge" class="badge"></span>
         </div>
         <div class="card-body">
+          <section class="product-image-editor" aria-labelledby="product-image-title">
+            <div class="product-image-preview-frame">
+              <img id="product-image-preview" alt="" hidden />
+              <div id="product-image-placeholder" class="product-image-placeholder">
+                <span aria-hidden="true">▧</span>
+                <strong>ยังไม่มีรูปสินค้า</strong>
+              </div>
+            </div>
+            <div class="product-image-editor-copy">
+              <h2 id="product-image-title">รูปภาพสินค้า</h2>
+              <p>
+                เลือกรูปสินค้าเพื่อให้พนักงานเห็นภาพชัดเจนบนหน้าขาย
+                แนะนำภาพแนวนอน อัตราส่วน 4:3
+              </p>
+              <label class="form-label" for="product-image-file">
+                เลือกไฟล์รูป
+              </label>
+              <input
+                id="product-image-file"
+                class="form-control product-image-file-input"
+                type="file"
+                accept="image/png,image/jpeg,image/webp"
+              />
+              <small class="text-muted">
+                PNG, JPEG หรือ WebP · ขนาดไม่เกิน 2 MB
+              </small>
+              <div class="d-flex gap-2 flex-wrap mt-3">
+                <button
+                  id="save-product-image"
+                  class="btn btn-primary"
+                  type="button"
+                  disabled
+                >
+                  บันทึกรูปภาพ
+                </button>
+                <button
+                  id="remove-product-image"
+                  class="btn btn-outline-danger"
+                  type="button"
+                  hidden
+                >
+                  ลบรูปภาพ
+                </button>
+              </div>
+              <div
+                id="product-image-status"
+                class="small mt-2"
+                role="status"
+                aria-live="polite"
+              ></div>
+            </div>
+          </section>
           <form id="product-form" class="row g-3">
             <div class="col-md-4">
               <label class="form-label" for="sku">SKU</label>
@@ -261,6 +313,8 @@
     <script>
       const productId = new URLSearchParams(window.location.search).get("id");
       let product = null;
+      let selectedProductImage = null;
+      let productImagePreviewUrl = null;
 
       async function checkAuth() {
         const response = await fetch("/api/me", { cache: "no-store" });
@@ -357,8 +411,136 @@
           product.product_name;
         document.getElementById("product-state").textContent =
           `SKU ${product.sku}`;
+        updateProductImage();
         updateStatusUi();
         await loadFifoLots();
+      }
+
+      function updateProductImage() {
+        const preview = document.getElementById("product-image-preview");
+        const placeholder = document.getElementById(
+          "product-image-placeholder",
+        );
+        const removeButton = document.getElementById("remove-product-image");
+        if (productImagePreviewUrl) {
+          preview.src = productImagePreviewUrl;
+          preview.alt = `ตัวอย่างรูป ${product.product_name}`;
+          preview.hidden = false;
+          placeholder.hidden = true;
+        } else if (product?.has_image) {
+          preview.src = `/api/products/${productId}/image?v=${encodeURIComponent(product.image_updated_at || Date.now())}`;
+          preview.alt = `รูปสินค้า ${product.product_name}`;
+          preview.hidden = false;
+          placeholder.hidden = true;
+          preview.onerror = () => {
+            preview.hidden = true;
+            placeholder.hidden = false;
+          };
+        } else {
+          preview.removeAttribute("src");
+          preview.hidden = true;
+          placeholder.hidden = false;
+        }
+        removeButton.hidden = !product?.has_image;
+      }
+
+      document
+        .getElementById("product-image-file")
+        .addEventListener("change", (event) => {
+          selectedProductImage = event.target.files?.[0] || null;
+          if (productImagePreviewUrl) URL.revokeObjectURL(productImagePreviewUrl);
+          productImagePreviewUrl = selectedProductImage
+            ? URL.createObjectURL(selectedProductImage)
+            : null;
+          document.getElementById("save-product-image").disabled =
+            !selectedProductImage;
+          updateProductImage();
+        });
+
+      document
+        .getElementById("save-product-image")
+        .addEventListener("click", async () => {
+          if (!selectedProductImage) return;
+          if (
+            !["image/png", "image/jpeg", "image/webp"].includes(
+              selectedProductImage.type,
+            ) ||
+            selectedProductImage.size > 2 * 1024 * 1024
+          ) {
+            return showImageStatus(
+              "กรุณาใช้ไฟล์ PNG, JPEG หรือ WebP ขนาดไม่เกิน 2 MB",
+              "danger",
+            );
+          }
+          const button = document.getElementById("save-product-image");
+          const fileInput = document.getElementById("product-image-file");
+          const removeButton = document.getElementById("remove-product-image");
+          const imageToUpload = selectedProductImage;
+          button.disabled = true;
+          fileInput.disabled = true;
+          removeButton.disabled = true;
+          button.textContent = "กำลังบันทึก...";
+          try {
+            const response = await fetch(
+              `/api/products/${productId}/image`,
+              {
+                method: "PUT",
+                headers: { "Content-Type": imageToUpload.type },
+                body: imageToUpload,
+              },
+            );
+            const result = await response.json();
+            if (!response.ok) throw new Error(result.message);
+            product.has_image = true;
+            product.image_updated_at = Date.now();
+            selectedProductImage = null;
+            document.getElementById("product-image-file").value = "";
+            if (productImagePreviewUrl) {
+              URL.revokeObjectURL(productImagePreviewUrl);
+              productImagePreviewUrl = null;
+            }
+            updateProductImage();
+            showImageStatus("บันทึกรูปสินค้าเรียบร้อยแล้ว", "success");
+          } catch (error) {
+            showImageStatus(error.message || "บันทึกรูปสินค้าไม่สำเร็จ", "danger");
+          } finally {
+            button.disabled = !selectedProductImage;
+            fileInput.disabled = false;
+            removeButton.disabled = false;
+            button.textContent = "บันทึกรูปภาพ";
+          }
+        });
+
+      document
+        .getElementById("remove-product-image")
+        .addEventListener("click", async () => {
+          if (!product?.has_image || !window.confirm("ต้องการลบรูปสินค้านี้หรือไม่?")) {
+            return;
+          }
+          const button = document.getElementById("remove-product-image");
+          button.disabled = true;
+          try {
+            const response = await fetch(
+              `/api/products/${productId}/image`,
+              { method: "DELETE" },
+            );
+            const result = await response.json();
+            if (!response.ok) throw new Error(result.message);
+            product.has_image = false;
+            product.image_updated_at = null;
+            updateProductImage();
+            showImageStatus("ลบรูปสินค้าเรียบร้อยแล้ว", "success");
+          } catch (error) {
+            showImageStatus(error.message || "ลบรูปสินค้าไม่สำเร็จ", "danger");
+          } finally {
+            button.disabled = false;
+          }
+        });
+
+      function showImageStatus(message, type) {
+        const status = document.getElementById("product-image-status");
+        status.className = `small mt-2 text-${type === "success" ? "success" : "danger"}`;
+        status.textContent = message;
       }
 
       async function loadFifoLots() {

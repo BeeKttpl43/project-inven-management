@@ -197,6 +197,14 @@ async function ensureSalesSellerColumn() {
     ADD COLUMN IF NOT EXISTS is_deleted BOOLEAN NOT NULL DEFAULT false
   `);
   await pool.query(`
+    CREATE TABLE IF NOT EXISTS product_images (
+      product_id INTEGER PRIMARY KEY REFERENCES products(product_id) ON DELETE CASCADE,
+      image BYTEA NOT NULL,
+      mime_type VARCHAR(40) NOT NULL,
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `);
+  await pool.query(`
     UPDATE users
     SET is_protected = true
     WHERE LOWER(username) = 'admin'
@@ -1042,14 +1050,15 @@ const PROFILE_AVATAR_COLORS = new Set([
   "slate",
 ]);
 
-function isSupportedAvatarImage(image, mimeType) {
+function isSupportedImage(image, mimeType, maxBytes) {
   if (
     !Buffer.isBuffer(image) ||
     image.length === 0 ||
-    image.length > 512 * 1024
+    image.length > maxBytes
   ) {
     return false;
   }
+
   if (mimeType === "image/png") {
     return image
       .subarray(0, 8)
@@ -1066,6 +1075,14 @@ function isSupportedAvatarImage(image, mimeType) {
     );
   }
   return false;
+}
+
+function isSupportedAvatarImage(image, mimeType) {
+  return isSupportedImage(image, mimeType, 512 * 1024);
+}
+
+function isSupportedProductImage(image, mimeType) {
+  return isSupportedImage(image, mimeType, 2 * 1024 * 1024);
 }
 
 const PROFILE_WORK_STATUSES = new Set(["working", "break", "meeting", "away"]);
@@ -1328,13 +1345,103 @@ app.post("/api/logout", (req, res) => {
 // --- Product APIs ---
 // ==========================================
 
+app.get("/api/products/:id/image", requireLogin, async (req, res) => {
+  try {
+    const result = await pool.query(
+      "SELECT image, mime_type FROM product_images WHERE product_id = $1",
+      [req.params.id],
+    );
+    if (!result.rows.length) {
+      return res.status(404).json({ message: "สินค้านี้ยังไม่มีรูปภาพ" });
+    }
+    res.type(result.rows[0].mime_type);
+    res.set("Cache-Control", "private, max-age=300");
+    res.send(result.rows[0].image);
+  } catch (err) {
+    console.error("Product image load failed:", err.message);
+    res.status(500).json({ message: "ไม่สามารถโหลดรูปสินค้าได้" });
+  }
+});
+
+app.put(
+  "/api/products/:id/image",
+  requireLogin,
+  requireManager,
+  (req, res, next) => {
+    express.raw({
+      type: ["image/png", "image/jpeg", "image/webp"],
+      limit: "2mb",
+    })(req, res, (err) => {
+      if (err) {
+        return res.status(err.status || 400).json({
+          message: "รูปต้องเป็น PNG, JPEG หรือ WebP และมีขนาดไม่เกิน 2MB",
+        });
+      }
+      next();
+    });
+  },
+  async (req, res) => {
+    const mimeType = req.get("content-type");
+    if (!isSupportedProductImage(req.body, mimeType)) {
+      return res.status(400).json({
+        message: "รูปต้องเป็น PNG, JPEG หรือ WebP และมีขนาดไม่เกิน 2MB",
+      });
+    }
+    try {
+      const product = await pool.query(
+        "SELECT product_id FROM products WHERE product_id = $1 AND is_deleted = false",
+        [req.params.id],
+      );
+      if (!product.rows.length) {
+        return res.status(404).json({ message: "ไม่พบสินค้าที่ต้องการ" });
+      }
+      await pool.query(
+        `INSERT INTO product_images (product_id, image, mime_type, updated_at)
+         VALUES ($1, $2, $3, NOW())
+         ON CONFLICT (product_id)
+         DO UPDATE SET image = EXCLUDED.image, mime_type = EXCLUDED.mime_type,
+           updated_at = NOW()`,
+        [req.params.id, req.body, mimeType],
+      );
+      res.json({ has_image: true });
+    } catch (err) {
+      console.error("Product image update failed:", err.message);
+      res.status(500).json({ message: "ไม่สามารถบันทึกรูปสินค้าได้" });
+    }
+  },
+);
+
+app.delete(
+  "/api/products/:id/image",
+  requireLogin,
+  requireManager,
+  async (req, res) => {
+    try {
+      const result = await pool.query(
+        "DELETE FROM product_images WHERE product_id = $1 RETURNING product_id",
+        [req.params.id],
+      );
+      if (!result.rows.length) {
+        return res.status(404).json({ message: "ไม่พบรูปสินค้าที่ต้องการลบ" });
+      }
+      res.json({ has_image: false });
+    } catch (err) {
+      console.error("Product image delete failed:", err.message);
+      res.status(500).json({ message: "ไม่สามารถลบรูปสินค้าได้" });
+    }
+  },
+);
+
 // ดูรายการสินค้า
 app.get("/api/products", requireLogin, async (req, res) => {
   try {
     const result = await pool.query(`
-      SELECT p.*, c.category_name
+      SELECT p.*, c.category_name,
+        (pi.product_id IS NOT NULL) AS has_image,
+        pi.updated_at AS image_updated_at
       FROM products p 
       LEFT JOIN categories c ON p.category_id = c.category_id 
+      LEFT JOIN product_images pi ON pi.product_id = p.product_id
       ${
         req.query.include_inactive === "true"
           ? "WHERE p.is_deleted = false"

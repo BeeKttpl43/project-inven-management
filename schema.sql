@@ -193,6 +193,18 @@ CREATE TABLE public.products (
 
 
 --
+-- Name: product_images; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.product_images (
+    product_id integer NOT NULL,
+    image bytea NOT NULL,
+    mime_type character varying(40) NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL
+);
+
+
+--
 -- Name: products_product_id_seq; Type: SEQUENCE; Schema: public; Owner: -
 --
 
@@ -933,6 +945,14 @@ ALTER TABLE ONLY public.products
 
 
 --
+-- Name: product_images product_images_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.product_images
+    ADD CONSTRAINT product_images_pkey PRIMARY KEY (product_id);
+
+
+--
 -- Name: products products_sku_key; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -1186,6 +1206,14 @@ ALTER TABLE ONLY public.product_delete_requests
 
 ALTER TABLE ONLY public.products
     ADD CONSTRAINT products_category_id_fkey FOREIGN KEY (category_id) REFERENCES public.categories(category_id);
+
+
+--
+-- Name: product_images product_images_product_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.product_images
+    ADD CONSTRAINT product_images_product_id_fkey FOREIGN KEY (product_id) REFERENCES public.products(product_id) ON DELETE CASCADE;
 
 
 --

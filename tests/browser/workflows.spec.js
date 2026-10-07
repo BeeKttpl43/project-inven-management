@@ -1253,6 +1253,57 @@ test("POS checkout adds products to the cart and submits the selected quantities
   });
 });
 
+test("product editor previews and uploads a product image", async ({ page }) => {
+  const product = {
+    product_id: 51,
+    sku: "PHOTO-51",
+    product_name: "ภาพทดสอบ",
+    category_id: null,
+    cost_price: 5,
+    sell_price: 10,
+    current_stock: 8,
+    reorder_point: 2,
+    is_active: true,
+    has_image: false,
+  };
+  const requests = await mockApi(
+    page,
+    permissions({ can_manage_inventory: true }),
+    async ({ path, method }) => {
+      if (path === "/api/products" && method === "GET") {
+        return { body: [product] };
+      }
+      if (path === "/api/products/51/image" && method === "PUT") {
+        return { body: { has_image: true } };
+      }
+      return undefined;
+    },
+  );
+
+  await page.goto("/product-edit.html?id=51");
+  const imageFile = Buffer.from(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/eWQAAAAASUVORK5CYII=",
+    "base64",
+  );
+  await page.locator("#product-image-file").setInputFiles({
+    name: "product.png",
+    mimeType: "image/png",
+    buffer: imageFile,
+  });
+  await expect(page.locator("#product-image-preview")).toBeVisible();
+  await expect(page.locator("#save-product-image")).toBeEnabled();
+  await page.locator("#save-product-image").click();
+  await expect(page.locator("#product-image-status")).toHaveText(
+    "บันทึกรูปสินค้าเรียบร้อยแล้ว",
+  );
+  const upload = requests.find(
+    (request) =>
+      request.path === "/api/products/51/image" && request.method === "PUT",
+  );
+  expect(upload.contentType).toBe("image/png");
+  await expect(page.locator("#remove-product-image")).toBeVisible();
+});
+
 test("POS product selection paginates six cards and scrolls to the first item", async ({
   page,
 }) => {
@@ -1264,6 +1315,8 @@ test("POS product selection paginates six cards and scrolls to the first item", 
     sell_price: 10,
     current_stock: 20,
     is_active: true,
+    has_image: index === 0,
+    image_updated_at: index === 0 ? "2026-10-07T10:00:00.000Z" : null,
   }));
   await mockApi(
     page,
@@ -1283,6 +1336,15 @@ test("POS product selection paginates six cards and scrolls to the first item", 
   await page.goto("/pos.html");
   const cards = page.locator("#pos-product-grid .pos-product-card");
   await expect(cards).toHaveCount(6);
+  const productImage = page.locator(".pos-product-image").first();
+  await expect(productImage).toHaveAttribute(
+    "src",
+    /\/api\/products\/1\/image\?v=/,
+  );
+  await expect(productImage).toHaveCSS("object-fit", "contain");
+  const imageFrame = page.locator(".pos-product-image-wrap").first();
+  const { width, height } = await imageFrame.boundingBox();
+  expect(width / height).toBeCloseTo(4 / 3, 1);
   await expect(page.locator("#pos-product-page-description")).toHaveText(
     "แสดง 6 จาก 13 รายการ",
   );
@@ -1311,6 +1373,23 @@ test("POS product selection paginates six cards and scrolls to the first item", 
   await expect(cards).toHaveCount(1);
   await expect(cards.first()).toContainText("POS Product 13");
   await expect(page.locator("#pos-product-page-number")).toHaveText("1 / 1");
+
+  await page.locator("#pos-product-search").fill("");
+  await page.setViewportSize({ width: 1024, height: 768 });
+  await expect(cards).toHaveCount(6);
+  const tabletCards = await Promise.all(
+    [0, 1, 2].map((index) => cards.nth(index).boundingBox()),
+  );
+  expect(tabletCards[0].y).toBeCloseTo(tabletCards[1].y, 0);
+  expect(tabletCards[1].y).toBeCloseTo(tabletCards[2].y, 0);
+  await expect(page.locator(".pos-cart-card")).toBeVisible();
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  const mobileCards = await Promise.all(
+    [0, 1, 2].map((index) => cards.nth(index).boundingBox()),
+  );
+  expect(mobileCards[0].y).toBeCloseTo(mobileCards[1].y, 0);
+  expect(mobileCards[2].y).toBeGreaterThan(mobileCards[0].y);
 });
 
 test("POS sales history paginates ten bills and filters by day, month, and year", async ({

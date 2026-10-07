@@ -332,6 +332,100 @@ test(
       );
 
       await t.test(
+        "product images are restricted to managers and served separately from product data",
+        async () => {
+          const png = Buffer.from(
+            "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/eWQAAAAASUVORK5CYII=",
+            "base64",
+          );
+          const uploadResponse = await fetch(
+            `${baseUrl}/api/products/${prod1}/image`,
+            {
+              method: "PUT",
+              headers: {
+                Cookie: managerCookie,
+                "Content-Type": "image/png",
+              },
+              body: png,
+            },
+          );
+          const uploadPayload = await uploadResponse.json();
+          assert.equal(
+            uploadResponse.status,
+            200,
+            uploadPayload.message || JSON.stringify(uploadPayload),
+          );
+          assert.deepEqual(uploadPayload, { has_image: true });
+
+          const products = await managerApi("/api/products");
+          const product = products.body.find(
+            (item) => Number(item.product_id) === Number(prod1),
+          );
+          assert.equal(product.has_image, true);
+          assert.ok(product.image_updated_at);
+          assert.equal(Object.hasOwn(product, "image"), false);
+
+          const imageResponse = await fetch(
+            `${baseUrl}/api/products/${prod1}/image`,
+            { headers: { Cookie: cashierCookie } },
+          );
+          assert.equal(imageResponse.status, 200);
+          assert.equal(imageResponse.headers.get("content-type"), "image/png");
+          assert.deepEqual(Buffer.from(await imageResponse.arrayBuffer()), png);
+
+          const cashierUpload = await fetch(
+            `${baseUrl}/api/products/${prod1}/image`,
+            {
+              method: "PUT",
+              headers: {
+                Cookie: cashierCookie,
+                "Content-Type": "image/png",
+              },
+              body: png,
+            },
+          );
+          assert.equal(cashierUpload.status, 403);
+
+          const invalidImage = await fetch(
+            `${baseUrl}/api/products/${prod1}/image`,
+            {
+              method: "PUT",
+              headers: {
+                Cookie: managerCookie,
+                "Content-Type": "image/png",
+              },
+              body: Buffer.from("not a png"),
+            },
+          );
+          assert.equal(invalidImage.status, 400);
+
+          const oversizedImage = await fetch(
+            `${baseUrl}/api/products/${prod1}/image`,
+            {
+              method: "PUT",
+              headers: {
+                Cookie: managerCookie,
+                "Content-Type": "image/png",
+              },
+              body: Buffer.alloc(2 * 1024 * 1024 + 1),
+            },
+          );
+          assert.equal(oversizedImage.status, 413);
+
+          const removeResponse = await managerApi(
+            `/api/products/${prod1}/image`,
+            { method: "DELETE" },
+          );
+          assert.equal(removeResponse.status, 200);
+          const missingImage = await fetch(
+            `${baseUrl}/api/products/${prod1}/image`,
+            { headers: { Cookie: managerCookie } },
+          );
+          assert.equal(missingImage.status, 404);
+        },
+      );
+
+      await t.test(
         "creating purchase order does not increase stock until explicitly received",
         async () => {
           // Manager creates PO 1: 10 units @ 20.00 baht
